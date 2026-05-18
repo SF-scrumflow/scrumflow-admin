@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_05_14_003000) do
+ActiveRecord::Schema[7.2].define(version: 2026_05_18_124726) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -81,6 +81,23 @@ ActiveRecord::Schema[7.2].define(version: 2026_05_14_003000) do
     t.boolean "auto_block_enabled", default: false, null: false
     t.index ["enterprise_id"], name: "index_enterprise_billings_on_enterprise_id"
     t.index ["plan_id"], name: "index_enterprise_billings_on_plan_id"
+  end
+
+  create_table "leads", force: :cascade do |t|
+    t.string "name"
+    t.string "email"
+    t.string "phone"
+    t.string "company"
+    t.text "message"
+    t.string "source", default: "quickset_site"
+    t.string "status", default: "novo"
+    t.jsonb "metadata", default: {}
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_at"], name: "index_leads_on_created_at"
+    t.index ["email"], name: "index_leads_on_email"
+    t.index ["source"], name: "index_leads_on_source"
+    t.index ["status"], name: "index_leads_on_status"
   end
 
   add_foreign_key "billing_histories", "admins"

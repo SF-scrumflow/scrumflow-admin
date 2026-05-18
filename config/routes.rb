@@ -1,4 +1,10 @@
 Rails.application.routes.draw do
+  namespace :api do
+    namespace :public do
+      resources :chat, only: [:create]
+      resources :leads, only: [:create]
+    end
+  end
   devise_for :admins
 
   root to: redirect("/admins/sign_in")
