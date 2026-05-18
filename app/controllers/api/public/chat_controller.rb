@@ -87,7 +87,7 @@ class Api::Public::ChatController < ApplicationController
   def extract_lead_data(message)
     email = message.match(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i)&.to_s
 
-    phone = message.match(/(\+55\s?)?(\(?\d{2}\)?\s?)?\d{4,5}-?\d{4}/)&.to_s
+    phone = message.gsub(/\D/, '').match(/(\d{10,13})/)&.to_s
 
     {
       name: extract_name(message),
