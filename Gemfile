@@ -51,4 +51,4 @@ gem "dotenv-rails", "~> 3.2"
 gem "tailwindcss-rails", "~> 4.4"
 
 gem "sprockets-rails", "~> 3.5"
-gem "ruby-openai", "~> 7.0"
+gem "ruby-openai", "~> 8.3"
