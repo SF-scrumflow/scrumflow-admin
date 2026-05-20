@@ -8,15 +8,19 @@ class Api::Public::ChatController < ApplicationController
     lead_data = extract_lead_data(message)
 
     if lead_data[:phone].present? || lead_data[:email].present?
-      Lead.create(
-        name: lead_data[:name],
-        company: lead_data[:company],
-        phone: lead_data[:phone],
-        email: lead_data[:email],
-        message: message,
-        source: "quickset_chat",
-        status: "new"
-      )
+      begin
+        Lead.create!(
+          name: lead_data[:name],
+          company: lead_data[:company],
+          phone: lead_data[:phone],
+          email: lead_data[:email],
+          message: message,
+          source: "quickset_chat",
+          status: "new"
+        )
+      rescue => e
+        Rails.logger.error("[ChatController] Falha ao criar lead: #{e.message}")
+      end
     end
 
     response = build_response(message, lead_data)
