@@ -30,7 +30,7 @@
         </div>
         <div>
           <p class="text-slate-400 text-sm">Plano</p>
-          <p class="text-slate-50 font-medium mt-1"><%= @enterprise.has_attribute?(:plan_id) ? @enterprise.plan&.display_name || 'N/A' : 'N/A' %></p>
+          <p class="text-slate-50 font-medium mt-1"><%= @enterprise.current_plan_name %></p>
         </div>
         <div>
           <p class="text-slate-400 text-sm">Criada em</p>
@@ -69,7 +69,7 @@
             <div class="p-4 bg-slate-700/30 rounded-lg">
               <div class="flex items-center justify-between">
                 <div>
-                  <p class="font-medium text-slate-50"><%= subscription.has_attribute?(:plan_id) ? subscription.plan&.display_name || "N/A" : "N/A" %></p>
+                  <p class="font-medium text-slate-50"><%= subscription.plan&.display_name || "N/A" %></p>
                   <p class="text-sm text-slate-400 mt-1">
                     <%= subscription.display_billing_period %>
                   </p>

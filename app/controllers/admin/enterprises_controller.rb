@@ -19,7 +19,7 @@ class Admin::EnterprisesController < Admin::BaseController
   end
 
   def show
-    @subscriptions = @enterprise.subscriptions
+    @subscriptions = @enterprise.subscriptions.includes(:plan)
     @users_count = @enterprise.users.count
     @projects_count = @enterprise.projects.count
     @billing_histories = @enterprise.billing_histories.order(created_at: :desc)

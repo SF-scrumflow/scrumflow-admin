@@ -19,10 +19,9 @@ class Enterprise < ScrumflowRecord
 
   def active_status
     return "Inativa" if deleted?
-    return "Ativa" if has_attribute?(:deleted_at)
-    return nil unless has_attribute?(:active)
+    return "Ativa" if has_attribute?(:active) && active?
 
-    active? ? "Ativa" : "Inativa"
+    nil
   end
 
   def active_badge
@@ -58,6 +57,14 @@ class Enterprise < ScrumflowRecord
     value if value.present?
   end
 
+  def responsible_name
+    users.first&.name || users.first&.display_name
+  end
+
+  def responsible_email
+    users.first&.email
+  end
+
   def current_plan
     enterprise_billing&.plan || plan
   end
@@ -70,10 +77,9 @@ class Enterprise < ScrumflowRecord
 
   def active_account_status
     return "inativa" if deleted?
-    return "ativa" if has_attribute?(:deleted_at)
-    return unless has_attribute?(:active)
+    return "ativa" if has_attribute?(:active) && active?
 
-    active? ? "ativa" : "inativa"
+    nil
   end
 
   def deleted?
