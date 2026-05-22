@@ -52,7 +52,7 @@ class Enterprise < ScrumflowRecord
   end
 
   def attribute_value(attribute)
-    return unless has_attribute?(attribute)
+    return unless respond_to?(attribute)
 
     value = public_send(attribute)
     value if value.present?

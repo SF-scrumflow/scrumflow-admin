@@ -120,7 +120,7 @@ class Admin::EnterprisesController < Admin::BaseController
   private
 
   def set_enterprise
-    @enterprise = Enterprise.find(params[:id])
+    @enterprise = Enterprise.includes(:users).find(params[:id])
   end
 
   def billing_params
@@ -333,15 +333,17 @@ class Admin::EnterprisesController < Admin::BaseController
   end
 
   def client_data_fields(enterprise)
+    owner = enterprise.users.first
+
     [
       [ "ID da empresa", enterprise.id ],
-      [ "Responsável", first_present_attribute(enterprise, :responsible, :responsible_name, :owner_name, :contact_name) ],
-      [ "E-mail", first_present_attribute(enterprise, :email, :responsible_email, :owner_email, :contact_email) ],
-      [ "Telefone", first_present_attribute(enterprise, :phone, :telephone, :responsible_phone, :contact_phone, :whatsapp) ],
-      [ "Documento", first_present_attribute(enterprise, :document, :document_number, :cnpj, :cpf, :tax_id) ],
-      [ "Domínio", first_present_attribute(enterprise, :domain, :slug, :subdomain) ],
-      [ "Criada em", enterprise_created_at(enterprise)&.strftime("%d/%m/%Y %H:%M") ],
-      [ "Atualizada em", enterprise.attribute_value(:updated_at)&.strftime("%d/%m/%Y %H:%M") ]
+      [ "Responsável", owner&.name || owner&.display_name || "N/A" ],
+      [ "E-mail", owner&.email || "N/A" ],
+      [ "Telefone", "N/A" ],
+      [ "Documento", "N/A" ],
+      [ "Domínio", "N/A" ],
+      [ "Criada em", enterprise.created_at&.strftime("%d/%m/%Y %H:%M") ],
+      [ "Atualizada em", enterprise.updated_at&.strftime("%d/%m/%Y %H:%M") ]
     ]
   end
 
