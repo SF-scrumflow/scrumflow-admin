@@ -46,7 +46,7 @@ class Admin::EnterprisesControllerTest < ActionController::TestCase
       label == "WhatsApp / Telefone"
     end
 
-    assert_equal "11997357557", phone_field.last
+    assert_equal "(11) 99735-7557", phone_field.last
   end
 
   test "client data falls back to owner phone aliases" do
@@ -57,7 +57,7 @@ class Admin::EnterprisesControllerTest < ActionController::TestCase
       label == "WhatsApp / Telefone"
     end
 
-    assert_equal "1133334444", phone_field.last
+    assert_equal "(11) 3333-4444", phone_field.last
   end
 
   test "client data prefers companyWhatsapp when present" do
@@ -70,6 +70,16 @@ class Admin::EnterprisesControllerTest < ActionController::TestCase
       label == "WhatsApp / Telefone"
     end
 
-    assert_equal "11999998888", phone_field.last
+    assert_equal "(11) 99999-8888", phone_field.last
+  end
+
+  test "client data reads snake case company whatsapp" do
+    enterprise = FakeRecord.new(attributes: { company_whatsapp: "5511997357557" })
+
+    phone_field = @controller.send(:client_data_fields, enterprise).detect do |label, _value|
+      label == "WhatsApp / Telefone"
+    end
+
+    assert_equal "(11) 99735-7557", phone_field.last
   end
 end

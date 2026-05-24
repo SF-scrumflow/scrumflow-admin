@@ -1,6 +1,7 @@
 class Admin::EnterprisesController < Admin::BaseController
   CLIENT_PHONE_ATTRIBUTES = [
     "companyWhatsapp",
+    :company_whatsapp,
     :whatsapp,
     :whats_app,
     :whatsapp_number,
@@ -16,6 +17,7 @@ class Admin::EnterprisesController < Admin::BaseController
     :cellphone,
     :cell_phone,
     :celular,
+    "company_whatsapp",
     "whatsapp",
     "whatsApp",
     "whatsappNumber",
@@ -373,7 +375,7 @@ class Admin::EnterprisesController < Admin::BaseController
       [ "ID da empresa", enterprise.id ],
       [ "Responsável", owner&.name || owner&.display_name || "N/A" ],
       [ "E-mail", owner&.email || "N/A" ],
-      [ "WhatsApp / Telefone", first_present_attribute(enterprise, *CLIENT_PHONE_ATTRIBUTES) || first_present_attribute(owner, *CLIENT_PHONE_ATTRIBUTES) ],
+      [ "WhatsApp / Telefone", formatted_phone(first_present_attribute(enterprise, *CLIENT_PHONE_ATTRIBUTES) || first_present_attribute(owner, *CLIENT_PHONE_ATTRIBUTES)) ],
       [ "Documento", "N/A" ],
       [ "Domínio", "N/A" ],
       [ "Criada em", enterprise.created_at&.strftime("%d/%m/%Y %H:%M") ],
@@ -398,6 +400,22 @@ class Admin::EnterprisesController < Admin::BaseController
     return record.public_send(attribute) if attribute.is_a?(Symbol) && record.respond_to?(attribute)
 
     nil
+  end
+
+  def formatted_phone(value)
+    return if value.blank?
+
+    digits = value.to_s.gsub(/\D/, "")
+    digits = digits[2..] if digits.length == 13 && digits.start_with?("55")
+
+    case digits.length
+    when 11
+      "(#{digits[0, 2]}) #{digits[2, 5]}-#{digits[7, 4]}"
+    when 10
+      "(#{digits[0, 2]}) #{digits[2, 4]}-#{digits[6, 4]}"
+    else
+      value
+    end
   end
 
   def permitted_sort
