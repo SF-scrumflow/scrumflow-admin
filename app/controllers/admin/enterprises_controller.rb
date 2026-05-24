@@ -17,6 +17,16 @@ class Admin::EnterprisesController < Admin::BaseController
     :cellphone,
     :cell_phone,
     :celular,
+    :contact_phone,
+    :contact_whatsapp,
+    :customer_phone,
+    :customer_whatsapp,
+    :billing_phone,
+    :billing_whatsapp,
+    :responsible_phone,
+    :responsible_whatsapp,
+    :owner_phone,
+    :owner_whatsapp,
     "company_whatsapp",
     "whatsapp",
     "whatsApp",
@@ -32,7 +42,36 @@ class Admin::EnterprisesController < Admin::BaseController
     "mobilePhone",
     "cellphone",
     "cellPhone",
-    "celular"
+    "celular",
+    "contactPhone",
+    "contactWhatsapp",
+    "customerPhone",
+    "customerWhatsapp",
+    "billingPhone",
+    "billingWhatsapp",
+    "responsiblePhone",
+    "responsibleWhatsapp",
+    "ownerPhone",
+    "ownerWhatsapp"
+  ].freeze
+
+  CLIENT_PHONE_METADATA_ATTRIBUTES = [
+    :metadata,
+    :provider_metadata,
+    :billing_metadata,
+    :customer_metadata,
+    :data,
+    "metadata",
+    "provider_metadata",
+    "billingMetadata",
+    "customerMetadata"
+  ].freeze
+
+  CLIENT_PHONE_ASSOCIATIONS = [
+    :users,
+    :subscriptions,
+    :payments,
+    :credit_cards
   ].freeze
 
   before_action :set_enterprise, only: [ :show, :edit_billing, :update_billing, :register_payment, :update_register_payment ]
@@ -375,7 +414,7 @@ class Admin::EnterprisesController < Admin::BaseController
       [ "ID da empresa", enterprise.id ],
       [ "Responsável", owner&.name || owner&.display_name || "N/A" ],
       [ "E-mail", owner&.email || "N/A" ],
-      [ "WhatsApp / Telefone", formatted_phone(first_present_attribute(enterprise, *CLIENT_PHONE_ATTRIBUTES) || first_present_attribute(owner, *CLIENT_PHONE_ATTRIBUTES)) ],
+      [ "WhatsApp / Telefone", client_phone(enterprise) ],
       [ "Documento", "N/A" ],
       [ "Domínio", "N/A" ],
       [ "Criada em", enterprise.created_at&.strftime("%d/%m/%Y %H:%M") ],
@@ -394,9 +433,138 @@ class Admin::EnterprisesController < Admin::BaseController
     nil
   end
 
+  def client_phone(enterprise)
+    formatted_phone(
+      first_present_attribute(enterprise, *CLIENT_PHONE_ATTRIBUTES) ||
+        first_present_direct_column_attribute(enterprise, *CLIENT_PHONE_ATTRIBUTES) ||
+        first_present_metadata_attribute(enterprise, *CLIENT_PHONE_ATTRIBUTES) ||
+        first_present_association_phone(enterprise)
+    )
+  end
+
+  def first_present_direct_column_attribute(record, *attributes)
+    return unless record.is_a?(Enterprise) && record.id.present?
+
+    connection = record.class.connection
+    candidate_columns = attributes.map(&:to_s).uniq
+    quoted_candidates = candidate_columns.map { |column| connection.quote(column) }.join(", ")
+
+    existing_columns = connection.select_values(<<~SQL.squish)
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_name = #{connection.quote(record.class.table_name)}
+        AND table_schema = ANY(current_schemas(false))
+        AND column_name IN (#{quoted_candidates})
+    SQL
+
+    return if existing_columns.blank?
+
+    select_columns = existing_columns.map { |column| connection.quote_column_name(column) }.join(", ")
+    row = connection.select_one(<<~SQL.squish)
+      SELECT #{select_columns}
+      FROM #{connection.quote_table_name(record.class.table_name)}
+      WHERE id = #{connection.quote(record.id)}
+      LIMIT 1
+    SQL
+
+    candidate_columns.each do |column|
+      value = row&.[](column)
+      return value if value.present?
+    end
+
+    nil
+  rescue ActiveRecord::ActiveRecordError
+    nil
+  end
+
+  def first_present_association_phone(record)
+    CLIENT_PHONE_ASSOCIATIONS.each do |association|
+      association_records(record, association).each do |associated_record|
+        value =
+          first_present_attribute(associated_record, *CLIENT_PHONE_ATTRIBUTES) ||
+          first_present_metadata_attribute(associated_record, *CLIENT_PHONE_ATTRIBUTES)
+
+        return value if value.present?
+      end
+    end
+
+    nil
+  end
+
+  def association_records(record, association)
+    return [] if record.blank? || !record.respond_to?(association)
+
+    records = record.public_send(association)
+    records.respond_to?(:to_a) ? records.to_a : Array(records)
+  rescue ActiveRecord::ActiveRecordError, NoMethodError
+    []
+  end
+
+  def first_present_metadata_attribute(record, *attributes)
+    CLIENT_PHONE_METADATA_ATTRIBUTES.each do |metadata_attribute|
+      metadata = record_attribute_value(record, metadata_attribute)
+      value = metadata_attribute_value(metadata, attributes)
+      return value if value.present?
+    end
+
+    nil
+  end
+
+  def metadata_attribute_value(metadata, attributes)
+    metadata = parse_metadata(metadata)
+    return if metadata.blank?
+
+    if metadata.is_a?(Array)
+      metadata.each do |item|
+        value = metadata_attribute_value(item, attributes)
+        return value if value.present?
+      end
+
+      return
+    end
+
+    return unless metadata.respond_to?(:each)
+
+    normalized_attributes = attributes.map { |attribute| normalize_metadata_key(attribute) }.uniq
+
+    metadata.each do |key, value|
+      return value if value.present? && normalized_attributes.include?(normalize_metadata_key(key))
+
+      nested_value = metadata_attribute_value(value, attributes)
+      return nested_value if nested_value.present?
+    end
+
+    nil
+  end
+
+  def parse_metadata(metadata)
+    return metadata unless metadata.is_a?(String)
+
+    JSON.parse(metadata)
+  rescue JSON::ParserError
+    nil
+  end
+
+  def normalize_metadata_key(key)
+    key.to_s.gsub(/[^a-zA-Z0-9]/, "").downcase
+  end
+
   def record_attribute_value(record, attribute)
-    return record.attribute_value(attribute) if record.respond_to?(:attribute_value)
-    return record.read_attribute(attribute) if record.respond_to?(:has_attribute?) && record.has_attribute?(attribute)
+    if record.respond_to?(:attribute_value)
+      value = record.attribute_value(attribute)
+      return value if value.present?
+    end
+
+    if record.respond_to?(:has_attribute?) && record.has_attribute?(attribute)
+      value = record.read_attribute(attribute)
+      return value if value.present?
+    end
+
+    if record.respond_to?(:attributes)
+      value = record.attributes[attribute.to_s]
+      return value if value.present?
+    end
+
     return record.public_send(attribute) if attribute.is_a?(Symbol) && record.respond_to?(attribute)
 
     nil

@@ -3,6 +3,8 @@ class Enterprise < ScrumflowRecord
   has_many :subscriptions
   has_many :users
   has_many :projects
+  has_many :payments
+  has_many :credit_cards
 
   # Association to local billing info
   has_one :enterprise_billing, foreign_key: :enterprise_id, primary_key: :id
