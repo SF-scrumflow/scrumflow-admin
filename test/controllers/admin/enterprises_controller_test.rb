@@ -1,0 +1,62 @@
+require "test_helper"
+
+class Admin::EnterprisesControllerTest < ActionController::TestCase
+  FakeRecord = Struct.new(:attributes, keyword_init: true) do
+    def id
+      "enterprise-id"
+    end
+
+    def attribute_value(attribute)
+      attributes[attribute]
+    end
+
+    def users
+      attributes[:users] || []
+    end
+
+    def name
+      attributes[:name]
+    end
+
+    def display_name
+      attributes[:display_name] || attributes[:name]
+    end
+
+    def email
+      attributes[:email]
+    end
+
+    def created_at
+      attributes[:created_at]
+    end
+
+    def updated_at
+      attributes[:updated_at]
+    end
+
+    def blank?
+      false
+    end
+  end
+
+  test "client data reads whatsapp from enterprise aliases" do
+    enterprise = FakeRecord.new(attributes: { "whatsappNumber" => "11997357557" })
+
+    phone_field = @controller.send(:client_data_fields, enterprise).detect do |label, _value|
+      label == "WhatsApp / Telefone"
+    end
+
+    assert_equal "11997357557", phone_field.last
+  end
+
+  test "client data falls back to owner phone aliases" do
+    owner = FakeRecord.new(attributes: { telefone: "1133334444" })
+    enterprise = FakeRecord.new(attributes: { users: [ owner ] })
+
+    phone_field = @controller.send(:client_data_fields, enterprise).detect do |label, _value|
+      label == "WhatsApp / Telefone"
+    end
+
+    assert_equal "1133334444", phone_field.last
+  end
+end

@@ -12,7 +12,7 @@ class User < ScrumflowRecord
   def attribute_value(attribute)
     return unless has_attribute?(attribute)
 
-    value = public_send(attribute)
+    value = read_attribute(attribute)
     value if value.present?
   end
 end

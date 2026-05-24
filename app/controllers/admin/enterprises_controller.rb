@@ -1,4 +1,37 @@
 class Admin::EnterprisesController < Admin::BaseController
+  CLIENT_PHONE_ATTRIBUTES = [
+    :whatsapp,
+    :whats_app,
+    :whatsapp_number,
+    :whatsapp_phone,
+    :telefone_whatsapp,
+    :phone,
+    :phone_number,
+    :telephone,
+    :telephone_number,
+    :telefone,
+    :mobile,
+    :mobile_phone,
+    :cellphone,
+    :cell_phone,
+    :celular,
+    "whatsapp",
+    "whatsApp",
+    "whatsappNumber",
+    "whatsappPhone",
+    "telefoneWhatsapp",
+    "phone",
+    "phoneNumber",
+    "telephone",
+    "telephoneNumber",
+    "telefone",
+    "mobile",
+    "mobilePhone",
+    "cellphone",
+    "cellPhone",
+    "celular"
+  ].freeze
+
   before_action :set_enterprise, only: [ :show, :edit_billing, :update_billing, :register_payment, :update_register_payment ]
 
   def index
@@ -339,7 +372,7 @@ class Admin::EnterprisesController < Admin::BaseController
       [ "ID da empresa", enterprise.id ],
       [ "Responsável", owner&.name || owner&.display_name || "N/A" ],
       [ "E-mail", owner&.email || "N/A" ],
-      [ "Telefone", "N/A" ],
+      [ "WhatsApp / Telefone", first_present_attribute(enterprise, *CLIENT_PHONE_ATTRIBUTES) || first_present_attribute(owner, *CLIENT_PHONE_ATTRIBUTES) ],
       [ "Documento", "N/A" ],
       [ "Domínio", "N/A" ],
       [ "Criada em", enterprise.created_at&.strftime("%d/%m/%Y %H:%M") ],
@@ -348,10 +381,20 @@ class Admin::EnterprisesController < Admin::BaseController
   end
 
   def first_present_attribute(record, *attributes)
+    return if record.blank?
+
     attributes.each do |attribute|
-      value = record.attribute_value(attribute)
+      value = record_attribute_value(record, attribute)
       return value if value.present?
     end
+
+    nil
+  end
+
+  def record_attribute_value(record, attribute)
+    return record.attribute_value(attribute) if record.respond_to?(:attribute_value)
+    return record.read_attribute(attribute) if record.respond_to?(:has_attribute?) && record.has_attribute?(attribute)
+    return record.public_send(attribute) if attribute.is_a?(Symbol) && record.respond_to?(attribute)
 
     nil
   end
