@@ -1,4 +1,41 @@
 class Admin::EnterprisesController < Admin::BaseController
+  CLIENT_PHONE_ATTRIBUTES = [
+    :whatsapp,
+    :whats_app,
+    :whatsapp_number,
+    :whatsapp_phone,
+    :telefone_whatsapp,
+    :responsible_whatsapp,
+    :contact_whatsapp,
+    :owner_whatsapp,
+    :phone,
+    :phone_number,
+    :telephone,
+    :telephone_number,
+    :telefone,
+    :mobile,
+    :mobile_phone,
+    :cellphone,
+    :cell_phone,
+    :celular,
+    :responsible_phone,
+    :contact_phone,
+    :owner_phone,
+    "whatsappNumber",
+    "whatsappPhone",
+    "telefoneWhatsapp",
+    "responsibleWhatsapp",
+    "contactWhatsapp",
+    "ownerWhatsapp",
+    "phoneNumber",
+    "telephoneNumber",
+    "mobilePhone",
+    "cellPhone",
+    "responsiblePhone",
+    "contactPhone",
+    "ownerPhone"
+  ].freeze
+
   before_action :set_enterprise, only: [ :show, :edit_billing, :update_billing, :register_payment, :update_register_payment ]
 
   def index
@@ -337,7 +374,7 @@ class Admin::EnterprisesController < Admin::BaseController
       [ "ID da empresa", enterprise.id ],
       [ "Responsável", first_present_attribute(enterprise, :responsible, :responsible_name, :owner_name, :contact_name) ],
       [ "E-mail", first_present_attribute(enterprise, :email, :responsible_email, :owner_email, :contact_email) ],
-      [ "Telefone", first_present_attribute(enterprise, :phone, :telephone, :responsible_phone, :contact_phone, :whatsapp) ],
+      [ "WhatsApp / Telefone", first_present_attribute(enterprise, *CLIENT_PHONE_ATTRIBUTES) ],
       [ "Documento", first_present_attribute(enterprise, :document, :document_number, :cnpj, :cpf, :tax_id) ],
       [ "Domínio", first_present_attribute(enterprise, :domain, :slug, :subdomain) ],
       [ "Criada em", enterprise_created_at(enterprise)&.strftime("%d/%m/%Y %H:%M") ],
