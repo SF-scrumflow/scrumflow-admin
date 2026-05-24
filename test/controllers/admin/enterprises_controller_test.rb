@@ -59,4 +59,17 @@ class Admin::EnterprisesControllerTest < ActionController::TestCase
 
     assert_equal "1133334444", phone_field.last
   end
+
+  test "client data prefers companyWhatsapp when present" do
+    enterprise = FakeRecord.new(attributes: {
+      "companyWhatsapp" => "11999998888",
+      "whatsapp" => "11888887777"
+    })
+
+    phone_field = @controller.send(:client_data_fields, enterprise).detect do |label, _value|
+      label == "WhatsApp / Telefone"
+    end
+
+    assert_equal "11999998888", phone_field.last
+  end
 end

@@ -1,5 +1,6 @@
 class Admin::EnterprisesController < Admin::BaseController
   CLIENT_PHONE_ATTRIBUTES = [
+    "companyWhatsapp",
     :whatsapp,
     :whats_app,
     :whatsapp_number,
