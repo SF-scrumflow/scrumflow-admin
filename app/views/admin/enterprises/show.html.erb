@@ -51,7 +51,7 @@
     <div class="card">
       <h2 class="text-xl font-bold text-slate-50 mb-4">Dados do Cliente</h2>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <% @client_data.merge("Telefone" => @enterprise.whatsapp).each do |label, value| %>
+        <% (@client_data + [["Telefone", @enterprise.whatsapp]]).each do |label, value| %>
           <div>
             <p class="text-slate-400 text-sm"><%= label %></p>
             <p class="text-slate-50 font-medium mt-1 break-words"><%= value.presence || "N/A" %></p>
