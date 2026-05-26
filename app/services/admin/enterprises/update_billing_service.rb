@@ -81,6 +81,10 @@ class Admin::Enterprises::UpdateBillingService
               updated_at: Time.current
             )
 
+            subscription.association(:plan).reset
+            enterprise.association(:subscription).reset
+            enterprise.reload
+
             Rails.logger.info(
               "[ADMIN PLAN CHANGE] enterprise=#{enterprise.id} old_plan=#{old_plan_id} new_plan=#{new_plan.id}"
             )
@@ -90,7 +94,12 @@ class Admin::Enterprises::UpdateBillingService
       end
     end
 
-    enterprise.subscription.reload
+    enterprise.reload
+
+    if enterprise.subscription.present?
+      enterprise.subscription.reload
+      enterprise.subscription.association(:plan).reset
+    end
 
     Admin::OperationResult.new(success?: true, record: subscription, errors: [])
   end
