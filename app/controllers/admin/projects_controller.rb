@@ -2,9 +2,9 @@ class Admin::ProjectsController < Admin::BaseController
   before_action :set_project, only: [:show]
 
   def index
-    @projects = Project.all
-    @projects = @projects.where("name ILIKE ?", "%#{params[:search]}%") if params[:search].present? && Project.column_names.include?("name")
-    @projects = @projects.order(created_at: :desc) if Project.column_names.include?("created_at")
+    @projects = Admin::Project.all
+    @projects = @projects.where("name ILIKE ?", "%#{params[:search]}%") if params[:search].present? && Admin::Project.column_names.include?("name")
+    @projects = @projects.order(created_at: :desc) if Admin::Project.column_names.include?("created_at")
     @projects = @projects.page(params[:page]).per(25)
   end
 
@@ -14,6 +14,6 @@ class Admin::ProjectsController < Admin::BaseController
   private
 
   def set_project
-    @project = Project.find(params[:id])
+    @project = Admin::Project.find(params[:id])
   end
 end

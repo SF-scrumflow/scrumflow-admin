@@ -4,18 +4,39 @@ default: &default
   pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
 
 development:
-  <<: *default
-  database: scrumflow_admin_development
-  username: postgres
-  host: localhost
-  port: 5433
+  primary:
+    <<: *default
+    database: scrumflow_admin_development
+    username: postgres
+    host: localhost
+    port: 5433
+
+  scrumflow:
+    <<: *default
+    host: 82.25.77.197
+    port: 5432
+    database: scrumflow_production
+    username: postgres
+    password: dcceec4c9a66df50fe8a
+    sslmode: disable
+    database_tasks: false
 
 test:
-  <<: *default
-  database: scrumflow_admin_test
-  username: postgres
-  host: localhost
-  port: 5433
+  primary:
+    <<: *default
+    database: scrumflow_admin_test
+    username: postgres
+    host: localhost
+    port: 5433
+
+  scrumflow:
+    <<: *default
+    database: <%= ENV.fetch("SCRUMFLOW_TEST_DATABASE", "scrumflow_test") %>
+    username: <%= ENV.fetch("SCRUMFLOW_DATABASE_USERNAME", "postgres") %>
+    password: <%= ENV["SCRUMFLOW_DATABASE_PASSWORD"] %>
+    host: <%= ENV.fetch("SCRUMFLOW_DATABASE_HOST", "localhost") %>
+    port: <%= ENV.fetch("SCRUMFLOW_DATABASE_PORT", 5433) %>
+    database_tasks: false
 
 production:
   primary:
@@ -34,3 +55,4 @@ production:
     username: postgres
     password: dcceec4c9a66df50fe8a
     sslmode: disable
+    database_tasks: false

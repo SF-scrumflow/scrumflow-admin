@@ -1,0 +1,35 @@
+<div class="flex items-center justify-between mb-8">
+  <div>
+    <h1 class="text-3xl font-bold text-slate-50">Feature flags</h1>
+    <p class="text-slate-400 mt-1">Editar o JSON plan.features por plano</p>
+  </div>
+</div>
+
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="w-full">
+      <thead>
+        <tr class="border-b border-slate-700">
+          <th class="px-6 py-4 text-left text-sm font-semibold text-slate-300">Plano</th>
+          <th class="px-6 py-4 text-left text-sm font-semibold text-slate-300">Features</th>
+          <th class="px-6 py-4 text-right text-sm font-semibold text-slate-300">Ação</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @plans.each do |plan| %>
+          <tr class="table-row">
+            <td class="px-6 py-4 font-medium text-slate-50"><%= plan.display_name %></td>
+            <td class="px-6 py-4 text-slate-300"><%= plan.has_attribute?(:features) ? (plan.features.presence || {}).to_h.keys.join(", ").presence || "Sem flags" : "Coluna ausente" %></td>
+            <td class="px-6 py-4 text-right">
+              <%= link_to "Editar", edit_admin_feature_flag_path(plan), class: "btn-primary inline-flex" %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="mt-6">
+  <%= paginate @plans if respond_to?(:paginate) %>
+</div>

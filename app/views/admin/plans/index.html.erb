@@ -1,0 +1,35 @@
+<div class="flex items-center justify-between mb-8">
+  <div>
+    <h1 class="text-3xl font-bold text-slate-50">Planos</h1>
+    <p class="text-slate-400 mt-1">Consulta operacional dos planos do ScrumFlow</p>
+  </div>
+</div>
+
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="w-full">
+      <thead>
+        <tr class="border-b border-slate-700">
+          <th class="px-6 py-4 text-left text-sm font-semibold text-slate-300">Plano</th>
+          <th class="px-6 py-4 text-left text-sm font-semibold text-slate-300">Preço</th>
+          <th class="px-6 py-4 text-left text-sm font-semibold text-slate-300">Features</th>
+          <th class="px-6 py-4 text-left text-sm font-semibold text-slate-300">Atualizado em</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @plans.each do |plan| %>
+          <tr class="table-row">
+            <td class="px-6 py-4 font-medium text-slate-50"><%= plan.display_name %></td>
+            <td class="px-6 py-4 text-slate-300"><%= plan.display_price %></td>
+            <td class="px-6 py-4 text-slate-300"><%= plan.has_attribute?(:features) ? (plan.features.presence || {}).to_h.keys.size : "N/A" %></td>
+            <td class="px-6 py-4 text-slate-300 text-sm"><%= plan.has_attribute?(:updated_at) && plan.updated_at ? plan.updated_at.strftime("%d/%m/%Y %H:%M") : "N/A" %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="mt-6">
+  <%= paginate @plans if respond_to?(:paginate) %>
+</div>

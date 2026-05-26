@@ -77,11 +77,11 @@ class DashboardMetrics
   end
 
   def customer_acquisition_count
-    Enterprise.where(created_at: current_range).count
+    Admin::Enterprise.where(created_at: current_range).count
   end
 
   def customer_acquisition_rate
-    total = Enterprise.count
+    total = Admin::Enterprise.count
     return 0.0 if total.zero?
 
     customer_acquisition_count.to_f / total * 100
@@ -158,9 +158,9 @@ class DashboardMetrics
   end
 
   def subscription_status_counts
-    return {} unless Subscription.column_names.include?("status")
+    return {} unless Admin::Subscription.column_names.include?("status")
 
-    Subscription.group(:status).count
+    Admin::Subscription.group(:status).count
   end
 
   def revenue_by_cycle_data
@@ -168,19 +168,19 @@ class DashboardMetrics
   end
 
   def total_projects_count
-    Project.count
+    Admin::Project.count
   end
 
   def active_projects_count
-    return unless Project.column_names.include?("active")
+    return unless Admin::Project.column_names.include?("active")
 
-    Project.where(active: true).count
+    Admin::Project.where(active: true).count
   end
 
   def projects_created_count
-    return unless Project.column_names.include?("created_at")
+    return unless Admin::Project.column_names.include?("created_at")
 
-    Project.where(created_at: current_range).count
+    Admin::Project.where(created_at: current_range).count
   end
 
   def average_projects_per_enterprise
@@ -192,23 +192,23 @@ class DashboardMetrics
   end
 
   def top_enterprises_by_projects(limit = 5)
-    top_enterprises_by_association(Project, limit)
+    top_enterprises_by_association(Admin::Project, limit)
   end
 
   def total_users_count
-    User.count
+    Admin::User.count
   end
 
   def active_users_count
-    return unless User.column_names.include?("active")
+    return unless Admin::User.column_names.include?("active")
 
-    User.where(active: true).count
+    Admin::User.where(active: true).count
   end
 
   def users_created_count
-    return unless User.column_names.include?("created_at")
+    return unless Admin::User.column_names.include?("created_at")
 
-    User.where(created_at: current_range).count
+    Admin::User.where(created_at: current_range).count
   end
 
   def average_users_per_enterprise
@@ -226,12 +226,12 @@ class DashboardMetrics
   end
 
   def top_enterprises_by_users(limit = 5)
-    top_enterprises_by_association(User, limit)
+    top_enterprises_by_association(Admin::User, limit)
   end
 
   private
 
-  def average_per_enterprise(total, enterprise_count = Enterprise.count)
+  def average_per_enterprise(total, enterprise_count = Admin::Enterprise.count)
     return 0.0 if enterprise_count.to_i.zero?
 
     total.to_f / enterprise_count
@@ -247,7 +247,7 @@ class DashboardMetrics
                   .first(limit)
 
     enterprise_ids = counts.map(&:first)
-    enterprises_by_id = Enterprise.where(id: enterprise_ids).index_by(&:id)
+    enterprises_by_id = Admin::Enterprise.where(id: enterprise_ids).index_by(&:id)
 
     counts.map do |enterprise_id, count|
       {

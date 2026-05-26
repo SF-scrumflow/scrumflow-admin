@@ -19,11 +19,23 @@ Rails.application.routes.draw do
         patch :update_billing
         get :register_payment
         patch :register_payment, action: :update_register_payment
+        patch :grant_trial
+        patch :remove_trial
+        patch :renew_trial
+        patch :disable
       end
     end
     resources :users, only: [ :index, :show ]
     resources :projects, only: [ :index, :show ]
-    resources :subscriptions, only: [ :index ]
+    resources :subscriptions, only: [ :index ] do
+      member do
+        patch :change_plan
+      end
+    end
+    resources :plans, only: [ :index ]
+    resources :payments, only: [ :index ]
+    resources :feature_flags, only: [ :index, :edit, :update ]
+    resources :metrics, only: [ :index ]
     resources :admin_logs, only: [ :index ]
   end
 

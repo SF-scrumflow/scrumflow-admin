@@ -4,6 +4,9 @@
     <h1 class="text-3xl font-bold text-slate-50"><%= @enterprise.display_name %></h1>
     <p class="text-slate-400 mt-1">Detalhes da empresa no Scrumflow</p>
   </div>
+  <div>
+    <%= button_to "Desativar empresa", disable_admin_enterprise_path(@enterprise), method: :patch, class: "px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded text-sm transition cursor-pointer", form: { data: { turbo_confirm: "Desativar esta empresa?" } } %>
+  </div>
 </div>
 
 <!-- Main Grid -->
@@ -33,6 +36,10 @@
           <p class="text-slate-50 font-medium mt-1"><%= @enterprise.current_plan_name %></p>
         </div>
         <div>
+          <p class="text-slate-400 text-sm">Trial até</p>
+          <p class="text-slate-50 font-medium mt-1"><%= @enterprise.has_attribute?(:trial_ends_at) && @enterprise.trial_ends_at.present? ? @enterprise.trial_ends_at.strftime("%d/%m/%Y %H:%M") : "N/A" %></p>
+        </div>
+        <div>
           <p class="text-slate-400 text-sm">Criada em</p>
           <p class="text-slate-50 font-medium mt-1"><%= @enterprise.has_attribute?(:created_at) && @enterprise.created_at.present? ? @enterprise.created_at.strftime("%d/%m/%Y %H:%M") : "N/A" %></p>
         </div>
@@ -43,6 +50,25 @@
         <div>
           <p class="text-slate-400 text-sm">Projetos</p>
           <p class="text-slate-50 font-medium mt-1"><%= @projects_count %></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="text-xl font-bold text-slate-50 mb-4">Trial</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <%= form_with url: grant_trial_admin_enterprise_path(@enterprise), method: :patch, local: true, class: "space-y-3" do |form| %>
+          <%= form.number_field :trial_days, value: 7, min: 1, max: 365, class: "input-field w-full" %>
+          <%= form.submit "Conceder dias", class: "w-full px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-sm transition cursor-pointer" %>
+        <% end %>
+
+        <%= form_with url: renew_trial_admin_enterprise_path(@enterprise), method: :patch, local: true, class: "space-y-3" do |form| %>
+          <%= form.number_field :trial_days, value: 7, min: 1, max: 365, class: "input-field w-full" %>
+          <%= form.submit "Renovar trial", class: "w-full px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded text-sm transition cursor-pointer" %>
+        <% end %>
+
+        <div class="flex items-end">
+          <%= button_to "Remover trial", remove_trial_admin_enterprise_path(@enterprise), method: :patch, class: "w-full px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-100 rounded text-sm transition cursor-pointer" %>
         </div>
       </div>
     </div>

@@ -1,0 +1,24 @@
+<div class="mb-8">
+  <h1 class="text-3xl font-bold text-slate-50">Feature flags</h1>
+  <p class="text-slate-400 mt-1"><%= @plan.display_name %></p>
+</div>
+
+<% if @errors.present? %>
+  <div class="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-red-200">
+    <%= @errors.join(", ") %>
+  </div>
+<% end %>
+
+<div class="card">
+  <%= form_with url: admin_feature_flag_path(@plan), method: :patch, scope: :plan, local: true, class: "space-y-4" do |form| %>
+    <div>
+      <%= form.label :features, "plan.features", class: "block text-sm font-medium text-slate-300 mb-2" %>
+      <%= form.text_area :features, value: (@plan.has_attribute?(:features) ? @plan.features_json : "{}"), rows: 18, class: "w-full rounded-lg border border-slate-700 bg-slate-950 p-4 font-mono text-sm text-slate-100" %>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <%= form.submit "Salvar", class: "btn-primary cursor-pointer" %>
+      <%= link_to "Cancelar", admin_feature_flags_path, class: "btn-secondary" %>
+    </div>
+  <% end %>
+</div>

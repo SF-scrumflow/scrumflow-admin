@@ -1,6 +1,6 @@
 class EnterpriseBilling < ApplicationRecord
-  belongs_to :enterprise, optional: true # since it's in another db
-  belongs_to :plan, optional: true
+  belongs_to :enterprise, class_name: "Admin::Enterprise", optional: true
+  belongs_to :plan, class_name: "Admin::Plan", optional: true
 
   BILLING_CYCLES = %w[monthly annual yearly].freeze
   FINANCIAL_STATUSES = %w[em_dia pendente atrasado isento cancelado bloqueado].freeze

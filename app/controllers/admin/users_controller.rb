@@ -2,9 +2,9 @@ class Admin::UsersController < Admin::BaseController
   before_action :set_user, only: [:show]
 
   def index
-    @users = User.all
-    @users = @users.where("email ILIKE ?", "%#{params[:search]}%") if params[:search].present? && User.column_names.include?("email")
-    @users = @users.order(created_at: :desc) if User.column_names.include?("created_at")
+    @users = Admin::User.all
+    @users = @users.where("email ILIKE ?", "%#{params[:search]}%") if params[:search].present? && Admin::User.column_names.include?("email")
+    @users = @users.order(created_at: :desc) if Admin::User.column_names.include?("created_at")
     @users = @users.page(params[:page]).per(25)
   end
 
@@ -14,6 +14,6 @@ class Admin::UsersController < Admin::BaseController
   private
 
   def set_user
-    @user = User.find(params[:id])
+    @user = Admin::User.find(params[:id])
   end
 end

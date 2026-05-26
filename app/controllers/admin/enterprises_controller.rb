@@ -74,7 +74,10 @@ class Admin::EnterprisesController < Admin::BaseController
     :credit_cards
   ].freeze
 
-  before_action :set_enterprise, only: [ :show, :edit_billing, :update_billing, :register_payment, :update_register_payment ]
+  before_action :set_enterprise, only: [
+    :show, :edit_billing, :update_billing, :register_payment, :update_register_payment,
+    :grant_trial, :remove_trial, :renew_trial, :disable
+  ]
 
   def index
     @filter_options = enterprise_filter_options
@@ -82,15 +85,15 @@ class Admin::EnterprisesController < Admin::BaseController
     @current_sort = permitted_sort
     @current_direction = permitted_direction
 
-    enterprises = Enterprise.all.to_a
+    enterprises = Admin::Enterprise.all.to_a
     preload_enterprise_associations(enterprises)
 
     enterprises = apply_enterprise_filters(enterprises)
     enterprises = sort_enterprises(enterprises)
 
     @enterprises = Kaminari.paginate_array(enterprises).page(params[:page]).per(25)
-    @users_count_by_enterprise = association_counts_for(User, @enterprises)
-    @projects_count_by_enterprise = association_counts_for(Project, @enterprises)
+    @users_count_by_enterprise = association_counts_for(Admin::User, @enterprises)
+    @projects_count_by_enterprise = association_counts_for(Admin::Project, @enterprises)
   end
 
   def show
@@ -103,44 +106,28 @@ class Admin::EnterprisesController < Admin::BaseController
 
   def edit_billing
     @billing = @enterprise.enterprise_billing || @enterprise.build_enterprise_billing
-    @plans = Plan.all
+    @plans = Admin::Plan.all
+    # Source of truth for active runtime plan is subscriptions.plan_id
+    @subscription = @enterprise.subscription
+    @free_plan = @plans.find { |plan| plan.display_name.to_s.downcase.include?("free") }
   end
 
   def update_billing
-    @billing = @enterprise.enterprise_billing || @enterprise.build_enterprise_billing
-    previous_plan = @billing.plan
-    previous_charged_value = @billing.charged_value
-    previous_financial_status = @billing.financial_status
-    previous_account_status = @billing.account_status
-    previous_next_billing_date = @billing.next_billing_date
+    result = Admin::Enterprises::UpdateBillingService.call(
+      enterprise: @enterprise,
+      attributes: billing_params,
+      change_reason: params[:billing][:change_reason],
+      admin: current_admin
+    )
 
-    if @billing.update(billing_params)
-      plan_changed = @billing.saved_change_to_plan_id?
-      @billing.association(:plan).reset
-
-      update_enterprise_permissions(@enterprise, @billing.plan) if plan_changed
-
-      BillingHistory.create!(
-        enterprise_id: @enterprise.id,
-        admin: current_admin,
-        change_type: "manual",
-        plan: @billing.plan,
-        previous_plan: previous_plan,
-        charged_value: @billing.charged_value,
-        previous_charged_value: previous_charged_value,
-        financial_status: @billing.financial_status,
-        previous_financial_status: previous_financial_status,
-        account_status: @billing.account_status,
-        previous_account_status: previous_account_status,
-        next_billing_date: @billing.next_billing_date,
-        previous_next_billing_date: previous_next_billing_date,
-        change_reason: params[:billing][:change_reason] || "Alteração manual de plano e cobrança",
-        internal_notes: @billing.internal_notes
-      )
-
+    if result.success?
       redirect_to admin_enterprise_path(@enterprise), notice: "Plano e cobrança atualizados com sucesso."
     else
-      @plans = Plan.all
+      @billing = result.record
+      @plans = Admin::Plan.all
+      # Source of truth for active runtime plan is subscriptions.plan_id
+      @subscription = @enterprise.subscription
+      @free_plan = @plans.find { |plan| plan.display_name.to_s.downcase.include?("free") }
       render :edit_billing
     end
   end
@@ -150,52 +137,64 @@ class Admin::EnterprisesController < Admin::BaseController
   end
 
   def update_register_payment
-    @billing = @enterprise.enterprise_billing || @enterprise.build_enterprise_billing
-    previous_financial_status = @billing.financial_status
-    previous_account_status = @billing.account_status
-    previous_next_billing_date = @billing.next_billing_date
+    result = Admin::Enterprises::RegisterPaymentService.call(
+      enterprise: @enterprise,
+      attributes: payment_params,
+      admin: current_admin
+    )
 
-    payment_date = payment_params[:payment_date].presence && Date.parse(payment_params[:payment_date])
-    payment_amount = payment_params[:payment_amount]
-    payment_method = payment_params[:payment_method]
-
-    @billing.financial_status = "em_dia"
-    @billing.last_payment_date = payment_date
-    @billing.next_billing_date = @billing.next_billing_date_after_payment(payment_date) if payment_date.present?
-    @billing.account_status = "acessivel" if @billing.account_status.in?(%w[sem_acesso bloqueada])
-
-    if @billing.save
-      BillingHistory.create!(
-        enterprise_id: @enterprise.id,
-        admin: current_admin,
-        change_type: "manual",
-        plan: @billing.plan,
-        previous_plan: @billing.plan,
-        charged_value: @billing.charged_value,
-        previous_charged_value: @billing.charged_value,
-        financial_status: @billing.financial_status,
-        previous_financial_status: previous_financial_status,
-        account_status: @billing.account_status,
-        previous_account_status: previous_account_status,
-        next_billing_date: @billing.next_billing_date,
-        previous_next_billing_date: previous_next_billing_date,
-        payment_date: payment_date,
-        payment_amount: payment_amount,
-        payment_method: payment_method,
-        change_reason: payment_params[:change_reason].presence || "Registro de pagamento manual",
-        internal_notes: payment_params[:internal_notes]
-      )
-
+    if result.success?
       redirect_to admin_enterprise_path(@enterprise), notice: "Pagamento registrado com sucesso."
     else
+      @billing = result.record
       render :register_payment
+    end
+  end
+
+  def grant_trial
+    trial_result("grant", "Trial concedido com sucesso.")
+  end
+
+  def remove_trial
+    trial_result("remove", "Trial removido com sucesso.")
+  end
+
+  def renew_trial
+    trial_result("renew", "Trial renovado com sucesso.")
+  end
+
+  def disable
+    result = Admin::Enterprises::DisableService.call(
+      enterprise_id: @enterprise.id,
+      admin: current_admin
+    )
+
+    if result.success?
+      redirect_to admin_enterprise_path(@enterprise), notice: "Empresa desativada com sucesso."
+    else
+      redirect_to admin_enterprise_path(@enterprise), alert: result.errors.join(", ")
     end
   end
 
   private
 
+  def trial_result(mode, success_message)
+    result = Admin::Enterprises::GrantTrialService.call(
+      enterprise_id: @enterprise.id,
+      days: params.fetch(:trial_days, 7),
+      mode: mode,
+      admin: current_admin
+    )
+
+    if result.success?
+      redirect_to admin_enterprise_path(@enterprise), notice: success_message
+    else
+      redirect_to admin_enterprise_path(@enterprise), alert: result.errors.join(", ")
+    end
+  end
+
   def set_enterprise
-    @enterprise = Enterprise.includes(:users).find(params[:id])
+    @enterprise = Admin::Enterprise.includes(:users).find(params[:id])
   end
 
   def billing_params
@@ -222,10 +221,6 @@ class Admin::EnterprisesController < Admin::BaseController
       :internal_notes,
       :change_reason
     )
-  end
-
-  def update_enterprise_permissions(enterprise, plan)
-    Rails.logger.info "Updating permissions for enterprise #{enterprise.id} to plan #{plan&.display_name}"
   end
 
   def preload_enterprise_associations(enterprises)
@@ -443,7 +438,7 @@ class Admin::EnterprisesController < Admin::BaseController
   end
 
   def first_present_direct_column_attribute(record, *attributes)
-    return unless record.is_a?(Enterprise) && record.id.present?
+    return unless record.is_a?(Admin::Enterprise) && record.id.present?
 
     connection = record.class.connection
     candidate_columns = attributes.map(&:to_s).uniq

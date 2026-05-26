@@ -1,8 +1,8 @@
 class BillingHistory < ApplicationRecord
-  belongs_to :enterprise, optional: true
+  belongs_to :enterprise, class_name: "Admin::Enterprise", optional: true
   belongs_to :admin, optional: true
-  belongs_to :plan, optional: true
-  belongs_to :previous_plan, class_name: "Plan", optional: true
+  belongs_to :plan, class_name: "Admin::Plan", optional: true
+  belongs_to :previous_plan, class_name: "Admin::Plan", optional: true
 
   VALID_CHANGE_TYPES = %w[manual automatica].freeze
 

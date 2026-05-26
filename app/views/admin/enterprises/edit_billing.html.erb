@@ -13,7 +13,7 @@
       <!-- Plano -->
       <div>
         <%= f.label :plan_id, "Plano", class: "block text-sm font-medium text-slate-300 mb-2" %>
-        <%= f.select :plan_id, options_for_select(@plans.map { |p| [p.display_name, p.id] }, @billing.plan_id), { include_blank: false }, class: "input-field w-full" %>
+        <%= f.select :plan_id, options_for_select(@plans.map { |p| [p.display_name, p.id] }, @subscription&.plan_id || @free_plan&.id), { include_blank: false }, class: "input-field w-full" %>
       </div>
 
       <!-- Valor Cobrado -->

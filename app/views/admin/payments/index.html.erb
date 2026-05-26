@@ -1,0 +1,35 @@
+<div class="flex items-center justify-between mb-8">
+  <div>
+    <h1 class="text-3xl font-bold text-slate-50">Pagamentos</h1>
+    <p class="text-slate-400 mt-1">Consulta read-only dos pagamentos do ScrumFlow</p>
+  </div>
+</div>
+
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="w-full">
+      <thead>
+        <tr class="border-b border-slate-700">
+          <th class="px-6 py-4 text-left text-sm font-semibold text-slate-300">Empresa</th>
+          <th class="px-6 py-4 text-left text-sm font-semibold text-slate-300">Valor</th>
+          <th class="px-6 py-4 text-left text-sm font-semibold text-slate-300">Status</th>
+          <th class="px-6 py-4 text-left text-sm font-semibold text-slate-300">Criado em</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @payments.each do |payment| %>
+          <tr class="table-row">
+            <td class="px-6 py-4 font-medium text-slate-50"><%= payment.enterprise&.display_name || "N/A" %></td>
+            <td class="px-6 py-4 text-slate-300"><%= payment.attribute_value(:amount) || payment.attribute_value(:value) || "N/A" %></td>
+            <td class="px-6 py-4 text-slate-300"><%= payment.attribute_value(:status) || "N/A" %></td>
+            <td class="px-6 py-4 text-slate-300 text-sm"><%= payment.attribute_value(:created_at)&.strftime("%d/%m/%Y %H:%M") || "N/A" %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="mt-6">
+  <%= paginate @payments if respond_to?(:paginate) %>
+</div>
