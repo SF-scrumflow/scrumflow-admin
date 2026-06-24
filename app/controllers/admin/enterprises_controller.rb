@@ -84,16 +84,27 @@ class Admin::EnterprisesController < Admin::BaseController
     @sort_options = enterprise_sort_options
     @current_sort = permitted_sort
     @current_direction = permitted_direction
+    @last_access_available = Admin::EnterpriseHealthPresenter.last_access_available?
 
-    enterprises = Admin::Enterprise.all.to_a
-    preload_enterprise_associations(enterprises)
+    all_enterprises = Admin::Enterprise.all.to_a
+    preload_enterprise_associations(all_enterprises)
 
-    enterprises = apply_enterprise_filters(enterprises)
+    enterprise_ids = all_enterprises.map(&:id).compact
+    @all_users_count_by_enterprise = association_counts_for(Admin::User, all_enterprises)
+    @all_projects_count_by_enterprise = association_counts_for(Admin::Project, all_enterprises)
+    @last_access_by_enterprise = calculate_last_access(enterprise_ids)
+    @health_by_enterprise = build_health_presenters(all_enterprises)
+
+    enterprises = apply_enterprise_filters(all_enterprises)
     enterprises = sort_enterprises(enterprises)
 
     @enterprises = Kaminari.paginate_array(enterprises).page(params[:page]).per(25)
-    @users_count_by_enterprise = association_counts_for(Admin::User, @enterprises)
-    @projects_count_by_enterprise = association_counts_for(Admin::Project, @enterprises)
+
+    # Expose for views (full hash; views only use paginated ids, so no waste)
+    @users_count_by_enterprise = @all_users_count_by_enterprise
+    @projects_count_by_enterprise = @all_projects_count_by_enterprise
+
+    @kpis = calculate_kpis(all_enterprises)
   end
 
   def show
@@ -102,12 +113,27 @@ class Admin::EnterprisesController < Admin::BaseController
     @projects_count = @enterprise.projects.count
     @billing_histories = @enterprise.billing_histories.order(created_at: :desc)
     @client_data = client_data_fields(@enterprise)
+
+    # CRM / Health
+    @last_access_available = Admin::EnterpriseHealthPresenter.last_access_available?
+    last_access_col = Admin::EnterpriseHealthPresenter.last_access_column
+    @enterprise_last_access = last_access_col.present? ?
+      Admin::User.where(enterprise_id: @enterprise.id).maximum(last_access_col) : nil
+
+    @health = Admin::EnterpriseHealthPresenter.new(
+      enterprise: @enterprise,
+      users_count: @users_count,
+      projects_count: @projects_count,
+      last_access: @enterprise_last_access,
+      last_access_available: @last_access_available
+    )
+
+    @timeline_events = build_timeline_events
   end
 
   def edit_billing
     @billing = @enterprise.enterprise_billing || @enterprise.build_enterprise_billing
     @plans = Admin::Plan.all
-    # Source of truth for active runtime plan is subscriptions.plan_id
     @subscription = @enterprise.subscription
     @free_plan = @plans.find { |plan| plan.display_name.to_s.downcase.include?("free") }
   end
@@ -125,7 +151,6 @@ class Admin::EnterprisesController < Admin::BaseController
     else
       @billing = result.record
       @plans = Admin::Plan.all
-      # Source of truth for active runtime plan is subscriptions.plan_id
       @subscription = @enterprise.subscription
       @free_plan = @plans.find { |plan| plan.display_name.to_s.downcase.include?("free") }
       render :edit_billing
@@ -178,6 +203,10 @@ class Admin::EnterprisesController < Admin::BaseController
 
   private
 
+  # ---------------------------------------------------------------------------
+  # Actions auxiliares
+  # ---------------------------------------------------------------------------
+
   def trial_result(mode, success_message)
     result = Admin::Enterprises::GrantTrialService.call(
       enterprise_id: @enterprise.id,
@@ -223,6 +252,10 @@ class Admin::EnterprisesController < Admin::BaseController
     )
   end
 
+  # ---------------------------------------------------------------------------
+  # Preload / contagens
+  # ---------------------------------------------------------------------------
+
   def preload_enterprise_associations(enterprises)
     return if enterprises.blank?
 
@@ -241,6 +274,75 @@ class Admin::EnterprisesController < Admin::BaseController
     model.where(enterprise_id: enterprise_ids).group(:enterprise_id).count
   end
 
+  def calculate_last_access(enterprise_ids)
+    return {} if enterprise_ids.blank?
+
+    col = Admin::EnterpriseHealthPresenter.last_access_column
+    return {} unless col.present?
+
+    Admin::User
+      .where(enterprise_id: enterprise_ids)
+      .group(:enterprise_id)
+      .maximum(col)
+  rescue StandardError
+    # Captura ActiveRecordError e também erros de rede (PG::ConnectionBad, SocketError)
+    # para evitar que uma instabilidade no DB ScrumFlow derrube o index inteiro.
+    {}
+  end
+
+  def build_health_presenters(enterprises)
+    enterprises.each_with_object({}) do |enterprise, hash|
+      hash[enterprise.id] = Admin::EnterpriseHealthPresenter.new(
+        enterprise: enterprise,
+        users_count: @all_users_count_by_enterprise[enterprise.id] || 0,
+        projects_count: @all_projects_count_by_enterprise[enterprise.id] || 0,
+        last_access: @last_access_by_enterprise[enterprise.id],
+        last_access_available: @last_access_available
+      )
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # KPIs
+  # ---------------------------------------------------------------------------
+
+  def calculate_kpis(enterprises)
+    health  = @health_by_enterprise
+    la      = @last_access_by_enterprise
+    la_avail = @last_access_available
+
+    kpis = {
+      total:                  enterprises.size,
+      no_projects:            enterprises.count { |e| (@all_projects_count_by_enterprise[e.id] || 0) == 0 },
+      in_trial:               enterprises.count { |e| e.effective_account_status == "trial" },
+      accessible:             enterprises.count { |e| e.effective_account_status == "acessivel" },
+      overdue:                enterprises.count { |e| %w[pendente atrasado].include?(e.financial_status.to_s) },
+      healthy:                enterprises.count { |e| health[e.id]&.health_classification == :saudavel },
+      at_risk:                enterprises.count { |e| [ :risco, :critico ].include?(health[e.id]&.health_classification) },
+      conversion_opportunity: enterprises.count { |e| health[e.id]&.conversion_opportunity? },
+      onboarding_abandoned:   enterprises.count { |e| health[e.id]&.onboarding_abandoned? }
+    }
+
+    if la_avail
+      kpis[:active_last_7_days] = enterprises.count { |e| la[e.id].present? && la[e.id] >= 7.days.ago }
+      # Exclui "nunca acessou" (la.blank?) para não sobrepor com o card próprio abaixo
+      kpis[:inactive_30_days]   = enterprises.count { |e| la[e.id].present? && la[e.id] < 30.days.ago }
+      kpis[:never_accessed]     = enterprises.count { |e| la[e.id].blank? }
+      kpis[:no_tracking]        = 0
+    else
+      kpis[:active_last_7_days] = nil
+      kpis[:inactive_30_days]   = nil
+      kpis[:never_accessed]     = nil
+      kpis[:no_tracking]        = enterprises.size
+    end
+
+    kpis
+  end
+
+  # ---------------------------------------------------------------------------
+  # Filtros
+  # ---------------------------------------------------------------------------
+
   def apply_enterprise_filters(enterprises)
     enterprises.select do |enterprise|
       matches_search?(enterprise) &&
@@ -249,7 +351,12 @@ class Admin::EnterprisesController < Admin::BaseController
         matches_account_status?(enterprise) &&
         matches_next_billing?(enterprise) &&
         matches_charged_value?(enterprise) &&
-        matches_created_at?(enterprise)
+        matches_created_at?(enterprise) &&
+        matches_activity_filter?(enterprise) &&
+        matches_health_score_filter?(enterprise) &&
+        matches_users_count_filter?(enterprise) &&
+        matches_projects_count_filter?(enterprise) &&
+        matches_opportunity_filter?(enterprise)
     end
   end
 
@@ -355,9 +462,103 @@ class Admin::EnterprisesController < Admin::BaseController
     end
   end
 
+  def matches_activity_filter?(enterprise)
+    return true if params[:activity_filter].blank?
+
+    presenter = @health_by_enterprise[enterprise.id]
+    return true if presenter.nil?
+
+    la = @last_access_by_enterprise[enterprise.id]
+
+    case params[:activity_filter]
+    when "today"
+      @last_access_available && la.present? && la.to_date == Date.current
+    when "last_7_days"
+      @last_access_available && la.present? && la >= 7.days.ago
+    when "last_30_days"
+      @last_access_available && la.present? && la >= 30.days.ago
+    when "inactive_7_days"
+      !@last_access_available || la.blank? || la < 7.days.ago
+    when "inactive_14_days"
+      !@last_access_available || la.blank? || la < 14.days.ago
+    when "inactive_30_days"
+      !@last_access_available || la.blank? || la < 30.days.ago
+    when "never_accessed"
+      @last_access_available && la.blank?
+    when "no_tracking"
+      !@last_access_available
+    else
+      true
+    end
+  end
+
+  def matches_health_score_filter?(enterprise)
+    return true if params[:health_score_filter].blank?
+
+    presenter = @health_by_enterprise[enterprise.id]
+    return true if presenter.nil?
+
+    case params[:health_score_filter]
+    when "healthy"         then presenter.health_classification == :saudavel
+    when "good_activation" then presenter.health_classification == :boa_ativacao
+    when "attention"       then presenter.health_classification == :atencao
+    when "risk"            then presenter.health_classification == :risco
+    when "critical"        then presenter.health_classification == :critico
+    when "partial"         then presenter.partial_score?
+    else true
+    end
+  end
+
+  def matches_users_count_filter?(enterprise)
+    return true if params[:users_count_filter].blank?
+
+    count = @all_users_count_by_enterprise[enterprise.id] || 0
+
+    case params[:users_count_filter]
+    when "one"            then count == 1
+    when "two_to_five"    then count.between?(2, 5)
+    when "six_to_twenty"  then count.between?(6, 20)
+    when "more_than_twenty" then count > 20
+    else true
+    end
+  end
+
+  def matches_projects_count_filter?(enterprise)
+    return true if params[:projects_count_filter].blank?
+
+    count = @all_projects_count_by_enterprise[enterprise.id] || 0
+
+    case params[:projects_count_filter]
+    when "zero"           then count == 0
+    when "one"            then count == 1
+    when "two_to_five"    then count.between?(2, 5)
+    when "more_than_five" then count > 5
+    else true
+    end
+  end
+
+  def matches_opportunity_filter?(enterprise)
+    return true if params[:opportunity_filter].blank?
+
+    presenter = @health_by_enterprise[enterprise.id]
+    return true if presenter.nil?
+
+    case params[:opportunity_filter]
+    when "conversion_opportunity" then presenter.conversion_opportunity?
+    when "onboarding_abandoned"   then presenter.onboarding_abandoned?
+    when "needs_attention"        then presenter.needs_attention?
+    when "churn_risk"             then presenter.churn_risk?
+    else true
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Ordenação
+  # ---------------------------------------------------------------------------
+
   def sort_enterprises(enterprises)
     enterprises.sort do |left, right|
-      left_value = enterprise_sort_value(left, @current_sort)
+      left_value  = enterprise_sort_value(left, @current_sort)
       right_value = enterprise_sort_value(right, @current_sort)
 
       if left_value.blank? && right_value.blank?
@@ -375,22 +576,16 @@ class Admin::EnterprisesController < Admin::BaseController
 
   def enterprise_sort_value(enterprise, sort)
     case sort
-    when "name"
-      enterprise.display_name.to_s.downcase
-    when "plan"
-      enterprise.current_plan_name.to_s.downcase
-    when "charged_value"
-      enterprise.charged_value
-    when "financial_status"
-      enterprise.display_financial_status.to_s.downcase
-    when "account_status"
-      enterprise.display_effective_account_status.to_s.downcase
-    when "last_payment_date"
-      enterprise.last_payment_date
-    when "next_billing_date"
-      enterprise.next_billing_date
-    else
-      enterprise_created_at(enterprise)
+    when "name"            then enterprise.display_name.to_s.downcase
+    when "plan"            then enterprise.current_plan_name.to_s.downcase
+    when "charged_value"   then enterprise.charged_value
+    when "financial_status" then enterprise.display_financial_status.to_s.downcase
+    when "account_status"  then enterprise.display_effective_account_status.to_s.downcase
+    when "last_payment_date" then enterprise.last_payment_date
+    when "next_billing_date" then enterprise.next_billing_date
+    when "last_access_at"  then @last_access_by_enterprise[enterprise.id]
+    when "health_score"    then @health_by_enterprise[enterprise.id]&.health_score
+    else                        enterprise_created_at(enterprise)
     end
   end
 
@@ -398,9 +593,48 @@ class Admin::EnterprisesController < Admin::BaseController
     enterprise.attribute_value(:created_at)
   end
 
-  def normalize_filter_value(value)
-    I18n.transliterate(value.to_s).downcase
+  # ---------------------------------------------------------------------------
+  # Timeline (show page)
+  # ---------------------------------------------------------------------------
+
+  def build_timeline_events
+    events = []
+
+    if (created_at = @enterprise.attribute_value(:created_at))
+      events << { date: created_at, label: "Ambiente criado", color: "cyan" }
+    end
+
+    first_user = @enterprise.users.min_by { |u| u.attribute_value(:created_at) || Time.current }
+    if first_user&.attribute_value(:created_at)
+      events << { date: first_user.attribute_value(:created_at), label: "Primeiro usuário criado", color: "blue" }
+    end
+
+    first_project = @enterprise.projects.order(Arel.sql("created_at ASC NULLS LAST")).first
+    if first_project&.attribute_value(:created_at)
+      events << { date: first_project.attribute_value(:created_at), label: "Primeiro projeto criado", color: "emerald" }
+    end
+
+    @billing_histories.each do |history|
+      label = case history.change_type
+              when "payment" then "Pagamento registrado"
+              when "trial"   then "Trial alterado"
+              else                "Plano/Cobrança alterado"
+              end
+      events << { date: history.created_at, label: label, color: "violet", detail: history.change_reason }
+    end
+
+    if @last_access_available && @enterprise_last_access.present?
+      events << { date: @enterprise_last_access, label: "Último acesso registrado", color: "amber" }
+    end
+
+    events.sort_by { |e| e[:date].to_time }.reverse
+  rescue StandardError
+    []
   end
+
+  # ---------------------------------------------------------------------------
+  # Dados do cliente / telefone
+  # ---------------------------------------------------------------------------
 
   def client_data_fields(enterprise)
     owner = enterprise.users.first
@@ -581,6 +815,14 @@ class Admin::EnterprisesController < Admin::BaseController
     end
   end
 
+  # ---------------------------------------------------------------------------
+  # Opções de filtro e ordenação
+  # ---------------------------------------------------------------------------
+
+  def normalize_filter_value(value)
+    I18n.transliterate(value.to_s).downcase
+  end
+
   def permitted_sort
     enterprise_sort_options.map(&:last).include?(params[:sort]) ? params[:sort] : "created_at"
   end
@@ -634,6 +876,47 @@ class Admin::EnterprisesController < Admin::BaseController
         [ "Criadas nos últimos 30 dias", "last_30_days" ],
         [ "Criadas neste mês", "this_month" ],
         [ "Criadas no mês passado", "last_month" ]
+      ],
+      activity: [
+        [ "Todos", "" ],
+        [ "Acessou hoje", "today" ],
+        [ "Acessou nos últimos 7 dias", "last_7_days" ],
+        [ "Acessou nos últimos 30 dias", "last_30_days" ],
+        [ "Sem acesso há 7+ dias", "inactive_7_days" ],
+        [ "Sem acesso há 14+ dias", "inactive_14_days" ],
+        [ "Sem acesso há 30+ dias", "inactive_30_days" ],
+        [ "Nunca acessou", "never_accessed" ],
+        [ "Rastreio indisponível", "no_tracking" ]
+      ],
+      health_scores: [
+        [ "Todos", "" ],
+        [ "Saudável (80-100)", "healthy" ],
+        [ "Boa ativação (60-79)", "good_activation" ],
+        [ "Atenção (40-59)", "attention" ],
+        [ "Risco (20-39)", "risk" ],
+        [ "Crítico (0-19)", "critical" ],
+        [ "Estimativa parcial", "partial" ]
+      ],
+      users_count: [
+        [ "Todos", "" ],
+        [ "1 usuário", "one" ],
+        [ "2 a 5 usuários", "two_to_five" ],
+        [ "6 a 20 usuários", "six_to_twenty" ],
+        [ "Mais de 20", "more_than_twenty" ]
+      ],
+      projects_count: [
+        [ "Todos", "" ],
+        [ "0 projetos", "zero" ],
+        [ "1 projeto", "one" ],
+        [ "2 a 5 projetos", "two_to_five" ],
+        [ "Mais de 5", "more_than_five" ]
+      ],
+      opportunity: [
+        [ "Todos", "" ],
+        [ "Oportunidade de conversão", "conversion_opportunity" ],
+        [ "Abandono no onboarding", "onboarding_abandoned" ],
+        [ "Precisa de atenção", "needs_attention" ],
+        [ "Risco de churn", "churn_risk" ]
       ]
     }
   end
@@ -647,7 +930,9 @@ class Admin::EnterprisesController < Admin::BaseController
       [ "Status da conta", "account_status" ],
       [ "Último pagamento", "last_payment_date" ],
       [ "Próxima cobrança", "next_billing_date" ],
-      [ "Data de criação", "created_at" ]
+      [ "Data de criação", "created_at" ],
+      [ "Último acesso", "last_access_at" ],
+      [ "Score de saúde", "health_score" ]
     ]
   end
 end

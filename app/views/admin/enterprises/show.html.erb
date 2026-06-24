@@ -9,10 +9,12 @@
   </div>
 </div>
 
-<!-- Main Grid -->
+<!-- Main Grid: 2/3 conteúdo + 1/3 sidebar CRM -->
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-  <!-- Overview -->
+
+  <!-- Coluna principal (2/3) -->
   <div class="lg:col-span-2 space-y-6">
+
     <!-- Info Card -->
     <div class="card">
       <h2 class="text-xl font-bold text-slate-50 mb-4">Informações Gerais</h2>
@@ -54,6 +56,7 @@
       </div>
     </div>
 
+    <!-- Trial -->
     <div class="card">
       <h2 class="text-xl font-bold text-slate-50 mb-4">Trial</h2>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -73,7 +76,7 @@
       </div>
     </div>
 
-    <!-- Client Data -->
+    <!-- Dados do Cliente -->
     <div class="card">
       <h2 class="text-xl font-bold text-slate-50 mb-4">Dados do Cliente</h2>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -86,7 +89,7 @@
       </div>
     </div>
 
-    <!-- Subscriptions -->
+    <!-- Assinaturas -->
     <div class="card">
       <h2 class="text-xl font-bold text-slate-50 mb-4">Assinaturas</h2>
       <% if @subscriptions.any? %>
@@ -96,9 +99,7 @@
               <div class="flex items-center justify-between">
                 <div>
                   <p class="font-medium text-slate-50"><%= subscription.plan&.display_name || "N/A" %></p>
-                  <p class="text-sm text-slate-400 mt-1">
-                    <%= subscription.display_billing_period %>
-                  </p>
+                  <p class="text-sm text-slate-400 mt-1"><%= subscription.display_billing_period %></p>
                 </div>
                 <span class="badge <%= case subscription.attribute_value(:status)
                   when 'active' then 'badge-success'
@@ -148,7 +149,7 @@
                 when 'pendente' then 'badge-warning'
                 when 'atrasado' then 'badge-danger'
                 when 'isento' then 'badge-info'
-                when 'cancelado' then 'badge-secondary'
+                when 'cancelado' then 'badge-info'
                 when 'bloqueado' then 'badge-danger'
                 else 'badge-info'
                 end %> badge"><%= @enterprise.display_financial_status %></span>
@@ -265,5 +266,202 @@
         <p class="text-slate-400">Nenhum histórico de alterações</p>
       <% end %>
     </div>
+
+  </div>
+
+  <!-- Sidebar CRM (1/3) -->
+  <div class="space-y-6">
+
+    <!-- Score de Saúde -->
+    <div class="card">
+      <h2 class="text-lg font-bold text-slate-50 mb-4">Score de Saúde</h2>
+
+      <!-- Score visual -->
+      <div class="flex items-center gap-4 mb-4">
+        <div class="relative w-20 h-20 flex-shrink-0">
+          <svg class="w-20 h-20 -rotate-90" viewBox="0 0 36 36">
+            <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+              fill="none" stroke="#334155" stroke-width="3"/>
+            <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+              fill="none"
+              stroke="<%= case @health.health_classification
+                when :saudavel then '#10b981'
+                when :boa_ativacao then '#3b82f6'
+                when :atencao then '#f59e0b'
+                when :risco then '#ef4444'
+                else '#dc2626'
+                end %>"
+              stroke-width="3"
+              stroke-dasharray="<%= @health.health_score %>, 100"/>
+          </svg>
+          <div class="absolute inset-0 flex items-center justify-center">
+            <span class="text-lg font-bold text-slate-50"><%= @health.health_score %></span>
+          </div>
+        </div>
+        <div>
+          <span class="<%= @health.health_badge %> badge text-sm"><%= @health.health_classification_label %></span>
+          <% if @health.partial_score? %>
+            <p class="text-blue-400 text-xs mt-1">estimativa parcial</p>
+          <% end %>
+          <p class="text-slate-400 text-xs mt-2">Score calculado sem alterar banco</p>
+        </div>
+      </div>
+
+      <!-- Atividade -->
+      <div class="mb-4 p-3 bg-slate-800/50 rounded-lg">
+        <p class="text-slate-400 text-xs font-semibold mb-1">Status de Atividade</p>
+        <span class="<%= @health.activity_status_badge %> badge text-xs"><%= @health.activity_status_label %></span>
+        <% if @last_access_available && @enterprise_last_access.present? %>
+          <p class="text-slate-400 text-xs mt-2">Último acesso: <span class="text-slate-200"><%= @enterprise_last_access.strftime("%d/%m/%Y %H:%M") %></span></p>
+        <% elsif @last_access_available %>
+          <p class="text-slate-500 text-xs mt-2">Nenhum acesso registrado</p>
+        <% else %>
+          <p class="text-blue-400 text-xs mt-2">Rastreio de acesso indisponível</p>
+        <% end %>
+      </div>
+
+      <!-- Fatores positivos -->
+      <% if @health.positive_factors.any? %>
+        <div class="mb-3">
+          <p class="text-emerald-400 text-xs font-semibold mb-2">Fatores positivos</p>
+          <ul class="space-y-1">
+            <% @health.positive_factors.each do |factor| %>
+              <li class="text-slate-300 text-xs flex gap-2">
+                <span class="text-emerald-500 flex-shrink-0">✓</span>
+                <%= factor %>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+
+      <!-- Fatores de risco -->
+      <% if @health.risk_factors.any? %>
+        <div class="mb-3">
+          <p class="text-red-400 text-xs font-semibold mb-2">Fatores de risco</p>
+          <ul class="space-y-1">
+            <% @health.risk_factors.each do |factor| %>
+              <li class="text-slate-300 text-xs flex gap-2">
+                <span class="text-red-500 flex-shrink-0">!</span>
+                <%= factor %>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+
+      <!-- Próxima ação -->
+      <div class="p-3 bg-cyan-900/20 border border-cyan-800 rounded-lg">
+        <p class="text-cyan-300 text-xs font-semibold mb-1">Próxima ação sugerida</p>
+        <p class="text-slate-300 text-xs leading-relaxed"><%= @health.next_action %></p>
+      </div>
+
+      <!-- Labels de oportunidade -->
+      <% if @health.conversion_opportunity? || @health.onboarding_abandoned? || @health.churn_risk? %>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <% if @health.conversion_opportunity? %>
+            <span class="px-2 py-1 bg-violet-900/40 border border-violet-700 text-violet-300 text-xs rounded">Oportunidade de conversão</span>
+          <% end %>
+          <% if @health.onboarding_abandoned? %>
+            <span class="px-2 py-1 bg-amber-900/40 border border-amber-700 text-amber-300 text-xs rounded">Abandono no onboarding</span>
+          <% end %>
+          <% if @health.churn_risk? %>
+            <span class="px-2 py-1 bg-red-900/40 border border-red-700 text-red-300 text-xs rounded">Risco de churn</span>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+
+    <!-- Atividade do Ambiente -->
+    <div class="card">
+      <h2 class="text-lg font-bold text-slate-50 mb-4">Atividade do Ambiente</h2>
+      <div class="space-y-3 text-sm">
+        <div class="flex justify-between">
+          <span class="text-slate-400">Usuários</span>
+          <span class="text-slate-50 font-medium"><%= @users_count %></span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Projetos</span>
+          <span class="text-slate-50 font-medium"><%= @projects_count %></span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Criado há</span>
+          <% if @enterprise.has_attribute?(:created_at) && @enterprise.created_at.present? %>
+            <% days_old = ((Time.current - @enterprise.created_at) / 1.day).to_i %>
+            <span class="text-slate-50 font-medium">
+              <%= days_old < 1 ? "hoje" : days_old == 1 ? "1 dia" : "#{days_old} dias" %>
+            </span>
+          <% else %>
+            <span class="text-slate-500">N/A</span>
+          <% end %>
+        </div>
+        <% if @last_access_available %>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Último acesso</span>
+            <span class="text-slate-50 font-medium text-right">
+              <%= @enterprise_last_access.present? ? @enterprise_last_access.strftime("%d/%m/%Y") : "Nunca" %>
+            </span>
+          </div>
+        <% else %>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Último acesso</span>
+            <span class="text-blue-400 text-xs">Indisponível</span>
+          </div>
+        <% end %>
+        <div class="border-t border-slate-700 pt-3 mt-3">
+          <div class="flex justify-between items-center">
+            <span class="text-slate-400">Status</span>
+            <span class="<%= @health.activity_status_badge %> badge text-xs"><%= @health.activity_status_label %></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Timeline -->
+    <div class="card">
+      <h2 class="text-lg font-bold text-slate-50 mb-4">Timeline do Ambiente</h2>
+      <% if @timeline_events.any? %>
+        <div class="relative">
+          <!-- Linha vertical -->
+          <div class="absolute left-3 top-0 bottom-0 w-px bg-slate-700"></div>
+          <div class="space-y-4">
+            <% @timeline_events.each do |event| %>
+              <div class="flex gap-3 relative">
+                <div class="w-7 h-7 flex-shrink-0 rounded-full flex items-center justify-center z-10
+                  <%= case event[:color]
+                    when 'cyan'    then 'bg-cyan-900/60 border border-cyan-700'
+                    when 'blue'    then 'bg-blue-900/60 border border-blue-700'
+                    when 'emerald' then 'bg-emerald-900/60 border border-emerald-700'
+                    when 'violet'  then 'bg-violet-900/60 border border-violet-700'
+                    when 'amber'   then 'bg-amber-900/60 border border-amber-700'
+                    else                'bg-slate-700 border border-slate-600'
+                    end %>">
+                  <span class="text-xs">
+                    <%= case event[:color]
+                      when 'cyan'    then '🏠'
+                      when 'blue'    then '👤'
+                      when 'emerald' then '📋'
+                      when 'violet'  then '💰'
+                      when 'amber'   then '👁'
+                      else                '•'
+                      end %>
+                  </span>
+                </div>
+                <div class="min-w-0 flex-1 pb-1">
+                  <p class="text-slate-200 text-xs font-medium leading-tight"><%= event[:label] %></p>
+                  <p class="text-slate-500 text-xs mt-0.5"><%= event[:date].strftime("%d/%m/%Y %H:%M") %></p>
+                  <% if event[:detail].present? %>
+                    <p class="text-slate-400 text-xs mt-0.5 leading-tight"><%= event[:detail] %></p>
+                  <% end %>
+                </div>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      <% else %>
+        <p class="text-slate-400 text-sm">Nenhum evento disponível.</p>
+      <% end %>
+    </div>
+
   </div>
 </div>
