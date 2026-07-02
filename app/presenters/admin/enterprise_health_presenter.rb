@@ -56,7 +56,7 @@ class Admin::EnterpriseHealthPresenter
   # --- Score de Saúde (0-100) ---
 
   def health_score
-    @health_score ||= [activity_score + projects_score + users_score + commercial_score + recency_score, 100].min
+    @health_score ||= [[base_health_score - risk_penalty, 0].max, 100].min
   end
 
   def health_classification
@@ -102,6 +102,9 @@ class Admin::EnterpriseHealthPresenter
     factors << "Conta acessível e financeiro em dia"         if account_ok?
     factors << "Em trial ativo"                              if in_trial?
     factors << "Novo ambiente com sinais de uso"             if recently_created_with_usage?
+    factors << "Cobrança futura programada"                  if next_billing_future?
+    factors << "Pagamento recente registrado"                if recent_payment?
+    factors << "Plano pagante configurado"                   if paid_plan?
     factors
   end
 
@@ -124,6 +127,8 @@ class Admin::EnterpriseHealthPresenter
       factors << "Status financeiro: #{enterprise.display_financial_status}"
     end
     factors << "Conta bloqueada ou sem acesso" if enterprise.effective_account_status == "sem_acesso"
+    factors << "Cobrança vencida ou sem próxima data" if billing_risk?
+    factors << "Ambiente antigo sem adoção mínima" if stale_without_adoption?
     factors
   end
 
@@ -241,48 +246,141 @@ class Admin::EnterpriseHealthPresenter
     enterprise_days_since_creation <= 7 && (projects_count >= 1 || users_count > 1)
   end
 
+  def paid_plan?
+    enterprise.charged_value.to_d.positive?
+  rescue NoMethodError
+    false
+  end
+
+  def next_billing_future?
+    enterprise.next_billing_date.present? && enterprise.next_billing_date.to_date >= Date.current
+  end
+
+  def billing_overdue?
+    enterprise.next_billing_date.present? && enterprise.next_billing_date.to_date < Date.current
+  end
+
+  def recent_payment?
+    enterprise.last_payment_date.present? && enterprise.last_payment_date.to_date >= 35.days.ago.to_date
+  end
+
+  def billing_risk?
+    return false if enterprise.financial_status.to_s == "isento"
+    %w[pendente atrasado bloqueado cancelado].include?(enterprise.financial_status.to_s) ||
+      (enterprise.effective_account_status == "acessivel" && !next_billing_future? && !recent_payment?)
+  end
+
+  def stale_without_adoption?
+    enterprise_days_since_creation > 30 && (projects_count.zero? || users_count <= 1)
+  end
+
   # --- Componentes do score ---
 
+  def base_health_score
+    activity_score +
+      adoption_score +
+      commercial_score +
+      billing_schedule_score +
+      lifecycle_score
+  end
+
   def activity_score
-    return 0 unless last_access_available && last_access.present?
-    if    days_since_access <= 7  then 30
-    elsif days_since_access <= 14 then 20
-    elsif days_since_access <= 30 then 10
+    unless last_access_available
+      return (projects_count.positive? || users_count > 1) ? 10 : 0
+    end
+
+    return 0 unless last_access.present?
+
+    if    days_since_access <= 3  then 25
+    elsif days_since_access <= 7  then 22
+    elsif days_since_access <= 14 then 16
+    elsif days_since_access <= 30 then 8
     else                               0
     end
   end
 
+  def adoption_score
+    [projects_score + users_score + adoption_balance_bonus, 25].min
+  end
+
   def projects_score
-    if    projects_count >= 2 then 20
-    elsif projects_count == 1 then 15
+    if    projects_count >= 5 then 13
+    elsif projects_count >= 2 then 10
+    elsif projects_count == 1 then 7
     else                           0
     end
   end
 
   def users_score
-    if    users_count >= 3 then 20
-    elsif users_count == 2 then 15
-    elsif users_count == 1 then 10
+    if    users_count >= 6 then 9
+    elsif users_count >= 3 then 8
+    elsif users_count == 2 then 6
+    elsif users_count == 1 then 3
     else                        0
     end
+  end
+
+  def adoption_balance_bonus
+    return 3 if projects_count >= 2 && users_count >= 3
+    return 2 if projects_count >= 1 && users_count >= 2
+    return 1 if projects_count >= 1 && users_count >= 1
+
+    0
   end
 
   def commercial_score
     status    = enterprise.effective_account_status.to_s
     financial = enterprise.financial_status.to_s
-    if    status == "acessivel" && %w[em_dia isento].include?(financial) then 20
-    elsif status == "trial"                                               then 15
-    elsif status == "acessivel"                                           then 10
-    elsif financial == "pendente"                                         then 5
-    else                                                                       0
+    score =
+      if    status == "acessivel" && %w[em_dia isento].include?(financial) then 22
+      elsif status == "trial"                                               then 12
+      elsif status == "acessivel" && financial == "pendente"                then 10
+      elsif status == "acessivel"                                           then 7
+      elsif financial == "pendente"                                         then 4
+      else                                                                       0
+      end
+
+    [score + (paid_plan? ? 3 : 0), 25].min
+  end
+
+  def billing_schedule_score
+    return 10 if enterprise.financial_status.to_s == "isento"
+
+    score = 0
+    if next_billing_future?
+      score += 7
+    elsif enterprise.next_billing_date.present?
+      score += 2
+    end
+    score += 3 if recent_payment?
+    [score, 10].min
+  end
+
+  def lifecycle_score
+    days = enterprise_days_since_creation
+
+    if days <= 7
+      recently_created_with_usage? ? 15 : 8
+    elsif days <= 30
+      (projects_count >= 1 || users_count >= 2) ? 12 : 5
+    elsif projects_count >= 1 && users_count >= 2
+      12
+    elsif projects_count >= 1 || users_count >= 2
+      7
+    else
+      2
     end
   end
 
-  def recency_score
-    days = enterprise_days_since_creation
-    if    days <= 7  && (projects_count >= 1 || users_count > 1) then 10
-    elsif days <= 30                                              then 5
-    else                                                               0
-    end
+  def risk_penalty
+    penalty = 0
+    penalty += 25 if enterprise.effective_account_status == "sem_acesso"
+    penalty += 18 if %w[atrasado bloqueado cancelado].include?(enterprise.financial_status.to_s)
+    penalty += 8  if enterprise.financial_status.to_s == "pendente"
+    penalty += 10 if billing_overdue?
+    penalty += 12 if stale_without_adoption?
+    penalty += 10 if last_access_available && last_access.blank? && enterprise_days_since_creation > 7
+    penalty += 8  if last_access_available && last_access.present? && days_since_access > 30
+    [penalty, 45].min
   end
 end

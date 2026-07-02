@@ -88,86 +88,133 @@
 <% sort_header = lambda do |label, sort_key|
   next_direction = @current_sort == sort_key && @current_direction == "asc" ? "desc" : "asc"
   indicator = @current_sort == sort_key ? (@current_direction == "asc" ? " ↑" : " ↓") : ""
-  link_to "#{label}#{indicator}", admin_enterprises_path(request.query_parameters.except("page").merge(sort: sort_key, direction: next_direction)), class: "text-slate-300 hover:text-cyan-300 transition whitespace-nowrap"
+  link_to "#{label}#{indicator}", admin_enterprises_path(request.query_parameters.except("page").merge(sort: sort_key, direction: next_direction)), class: "inline-flex items-center gap-1 text-slate-300 hover:text-cyan-300 transition whitespace-nowrap"
 end %>
 
-<!-- Filtros -->
-<div class="card mb-6">
-  <%= form_with url: admin_enterprises_path, method: :get, local: true, class: "space-y-4" do |f| %>
-    <%= f.hidden_field :sort, value: @current_sort %>
-    <%= f.hidden_field :direction, value: @current_direction %>
+<% quiet_pill = "inline-flex items-center rounded-md border border-slate-700/70 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-300" %>
+<% warning_pill = "inline-flex items-center rounded-md border border-amber-700/60 bg-amber-950/30 px-2 py-1 text-[11px] font-medium text-amber-200" %>
+<% danger_pill = "inline-flex items-center rounded-md border border-red-700/70 bg-red-950/30 px-2 py-1 text-[11px] font-medium text-red-200" %>
+<% local_time_zone = "America/Sao_Paulo" %>
+<% status_pill = lambda do |status|
+  case status.to_s
+  when "sem_acesso", "atrasado", "cancelado", "bloqueado", "em_risco", "inativo", "risco", "critico"
+    danger_pill
+  when "pendente", "em_observacao", "setup_incompleto", "atencao"
+    warning_pill
+  else
+    quiet_pill
+  end
+end %>
+<% filter_param_keys = %w[
+  search plan_filter financial_status account_status next_billing charged_value created_at_filter
+  activity_filter health_score_filter users_count_filter projects_count_filter opportunity_filter
+] %>
+<% has_enterprise_filters = filter_param_keys.any? { |key| params[key].present? } ||
+  params[:sort].present? && params[:sort] != "created_at" ||
+  params[:direction].present? && params[:direction] != "desc" %>
 
-    <%= f.text_field :search,
-      placeholder: "Buscar empresa, responsável ou e-mail...",
-      class: "input-field w-full",
-      value: params[:search],
-      oninput: "clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => this.form.requestSubmit(), 500)" %>
+<input type="checkbox" id="enterprise-filter-drawer" class="peer sr-only">
+<label for="enterprise-filter-drawer" class="fixed inset-0 z-40 hidden cursor-pointer bg-black/60 peer-checked:block"></label>
 
-    <!-- Linha 1: filtros principais -->
-    <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3">
-      <div>
-        <%= f.label :plan_filter, "Plano", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :plan_filter, options_for_select(@filter_options[:plans], params[:plan_filter]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
-      </div>
-      <div>
-        <%= f.label :financial_status, "Status financeiro", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :financial_status, options_for_select(@filter_options[:financial_statuses], params[:financial_status]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
-      </div>
-      <div>
-        <%= f.label :account_status, "Status da conta", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :account_status, options_for_select(@filter_options[:account_statuses], params[:account_status]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
-      </div>
-      <div>
-        <%= f.label :next_billing, "Próxima cobrança", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :next_billing, options_for_select(@filter_options[:next_billing], params[:next_billing]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
-      </div>
-      <div>
-        <%= f.label :charged_value, "Valor", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :charged_value, options_for_select(@filter_options[:charged_values], params[:charged_value]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
-      </div>
-      <div>
-        <%= f.label :created_at_filter, "Criação", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :created_at_filter, options_for_select(@filter_options[:created_at], params[:created_at_filter]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
-      </div>
+<aside class="fixed inset-y-0 right-0 z-50 flex w-full max-w-[520px] translate-x-full flex-col border-l border-slate-800 bg-slate-950 shadow-2xl transition-transform duration-200 peer-checked:translate-x-0">
+  <div class="flex items-center justify-between gap-3 border-b border-slate-800 px-6 py-5">
+    <h2 class="text-xl font-semibold text-slate-50">Filtros avançados</h2>
+    <div class="flex items-center gap-2">
+      <%= link_to "Limpar", admin_enterprises_path, class: "inline-flex h-9 items-center rounded-md border border-slate-700 px-4 text-sm font-medium text-slate-300 transition hover:border-slate-600 hover:bg-slate-900" %>
+      <%= submit_tag "Aplicar", form: "enterprise_filters_form", class: "inline-flex h-9 cursor-pointer items-center rounded-md bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500" %>
+      <label for="enterprise-filter-drawer" class="cursor-pointer rounded-md px-2 py-1 text-2xl leading-none text-slate-500 transition hover:bg-slate-900 hover:text-slate-200">&times;</label>
+    </div>
+  </div>
+
+  <%= form_with url: admin_enterprises_path, method: :get, local: true, id: "enterprise_filters_form", class: "min-h-0 flex-1 overflow-y-auto" do |f| %>
+    <div class="border-b border-slate-800 p-6">
+      <%= f.label :search, "Busca", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+      <%= f.text_field :search,
+        placeholder: "Empresa, responsável ou e-mail",
+        class: "input-field h-10 w-full",
+        value: params[:search] %>
     </div>
 
-    <!-- Linha 2: filtros CRM -->
-    <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-3">
-      <div>
-        <%= f.label :activity_filter, "Atividade", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :activity_filter, options_for_select(@filter_options[:activity], params[:activity_filter]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
+    <details open class="group border-b border-slate-800">
+      <summary class="flex cursor-pointer list-none items-center justify-between px-6 py-5 text-sm font-semibold text-slate-200 transition hover:bg-slate-900">
+        Comercial
+        <span class="text-lg text-slate-500 transition group-open:rotate-90">&rsaquo;</span>
+      </summary>
+      <div class="grid gap-4 px-6 pb-6 sm:grid-cols-2">
+        <div>
+          <%= f.label :plan_filter, "Plano", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :plan_filter, options_for_select(@filter_options[:plans], params[:plan_filter]), {}, class: "input-field h-10 w-full" %>
+        </div>
+        <div>
+          <%= f.label :financial_status, "Financeiro", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :financial_status, options_for_select(@filter_options[:financial_statuses], params[:financial_status]), {}, class: "input-field h-10 w-full" %>
+        </div>
+        <div>
+          <%= f.label :account_status, "Conta", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :account_status, options_for_select(@filter_options[:account_statuses], params[:account_status]), {}, class: "input-field h-10 w-full" %>
+        </div>
+        <div>
+          <%= f.label :next_billing, "Cobrança", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :next_billing, options_for_select(@filter_options[:next_billing], params[:next_billing]), {}, class: "input-field h-10 w-full" %>
+        </div>
+        <div>
+          <%= f.label :charged_value, "Valor", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :charged_value, options_for_select(@filter_options[:charged_values], params[:charged_value]), {}, class: "input-field h-10 w-full" %>
+        </div>
+        <div>
+          <%= f.label :created_at_filter, "Criação", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :created_at_filter, options_for_select(@filter_options[:created_at], params[:created_at_filter]), {}, class: "input-field h-10 w-full" %>
+        </div>
       </div>
-      <div>
-        <%= f.label :health_score_filter, "Saúde", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :health_score_filter, options_for_select(@filter_options[:health_scores], params[:health_score_filter]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
-      </div>
-      <div>
-        <%= f.label :users_count_filter, "Usuários", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :users_count_filter, options_for_select(@filter_options[:users_count], params[:users_count_filter]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
-      </div>
-      <div>
-        <%= f.label :projects_count_filter, "Projetos", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :projects_count_filter, options_for_select(@filter_options[:projects_count], params[:projects_count_filter]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
-      </div>
-      <div>
-        <%= f.label :opportunity_filter, "Oportunidade", class: "block text-xs font-semibold text-slate-400 mb-1" %>
-        <%= f.select :opportunity_filter, options_for_select(@filter_options[:opportunity], params[:opportunity_filter]), {}, class: "input-field w-full", onchange: "this.form.requestSubmit()" %>
-      </div>
-    </div>
+    </details>
 
-    <!-- Ordenação + limpar -->
-    <div class="flex flex-wrap items-center gap-3">
-      <div class="flex items-center gap-2">
-        <%= f.label :sort, "Ordenar por", class: "text-xs font-semibold text-slate-400 whitespace-nowrap" %>
-        <%= f.select :sort, options_for_select(@sort_options, @current_sort), {}, class: "input-field", onchange: "this.form.requestSubmit()" %>
-        <%= f.select :direction, options_for_select([["↑ Crescente", "asc"], ["↓ Decrescente", "desc"]], @current_direction), {}, class: "input-field", onchange: "this.form.requestSubmit()" %>
+    <details class="group border-b border-slate-800">
+      <summary class="flex cursor-pointer list-none items-center justify-between px-6 py-5 text-sm font-semibold text-slate-200 transition hover:bg-slate-900">
+        Uso e saúde
+        <span class="text-lg text-slate-500 transition group-open:rotate-90">&rsaquo;</span>
+      </summary>
+      <div class="grid gap-4 px-6 pb-6 sm:grid-cols-2">
+        <div>
+          <%= f.label :activity_filter, "Atividade", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :activity_filter, options_for_select(@filter_options[:activity], params[:activity_filter]), {}, class: "input-field h-10 w-full" %>
+        </div>
+        <div>
+          <%= f.label :health_score_filter, "Saúde", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :health_score_filter, options_for_select(@filter_options[:health_scores], params[:health_score_filter]), {}, class: "input-field h-10 w-full" %>
+        </div>
+        <div>
+          <%= f.label :users_count_filter, "Usuários", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :users_count_filter, options_for_select(@filter_options[:users_count], params[:users_count_filter]), {}, class: "input-field h-10 w-full" %>
+        </div>
+        <div>
+          <%= f.label :projects_count_filter, "Projetos", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :projects_count_filter, options_for_select(@filter_options[:projects_count], params[:projects_count_filter]), {}, class: "input-field h-10 w-full" %>
+        </div>
+        <div class="sm:col-span-2">
+          <%= f.label :opportunity_filter, "Oportunidade", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :opportunity_filter, options_for_select(@filter_options[:opportunity], params[:opportunity_filter]), {}, class: "input-field h-10 w-full" %>
+        </div>
       </div>
-      <div class="ml-auto">
-        <%= link_to "Limpar filtros", admin_enterprises_path, class: "px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-sm transition" %>
+    </details>
+
+    <details class="group border-b border-slate-800">
+      <summary class="flex cursor-pointer list-none items-center justify-between px-6 py-5 text-sm font-semibold text-slate-200 transition hover:bg-slate-900">
+        Ordenação
+        <span class="text-lg text-slate-500 transition group-open:rotate-90">&rsaquo;</span>
+      </summary>
+      <div class="grid gap-4 px-6 pb-6 sm:grid-cols-2">
+        <div>
+          <%= f.label :sort, "Ordenar por", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :sort, options_for_select(@sort_options, @current_sort), {}, class: "input-field h-10 w-full" %>
+        </div>
+        <div>
+          <%= f.label :direction, "Direção", class: "mb-1.5 block text-xs font-semibold text-slate-500" %>
+          <%= f.select :direction, options_for_select([["Crescente", "asc"], ["Decrescente", "desc"]], @current_direction), {}, class: "input-field h-10 w-full" %>
+        </div>
       </div>
-    </div>
+    </details>
   <% end %>
-</div>
+</aside>
 
 <!-- Aviso se último acesso estiver indisponível -->
 <% unless @last_access_available %>
@@ -178,122 +225,139 @@ end %>
 <% end %>
 
 <!-- Tabela -->
-<div class="card overflow-hidden">
+<div class="card !p-0 overflow-hidden border-slate-800/80 shadow-none">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900 px-5 py-4">
+    <div>
+      <h2 class="text-base font-semibold text-slate-100">Ambientes</h2>
+      <p class="text-xs text-slate-500"><%= @enterprises.total_count %> empresas encontradas</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <span class="text-xs text-slate-400">Ordenado por <%= @sort_options.find { |option| option.last == @current_sort }&.first || "Data de criação" %></span>
+      <% if has_enterprise_filters %>
+        <%= link_to "Limpar filtros", admin_enterprises_path, class: "inline-flex h-9 items-center rounded-md border border-slate-700 px-4 text-sm font-medium text-slate-300 transition hover:border-slate-600 hover:bg-slate-800" %>
+      <% end %>
+      <label for="enterprise-filter-drawer" class="inline-flex h-9 cursor-pointer items-center rounded-md border border-slate-700 px-4 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800">
+        Filtros
+      </label>
+    </div>
+  </div>
+
   <div class="overflow-x-auto">
-    <table class="w-full text-sm">
-      <thead>
-        <tr class="border-b border-slate-700">
-          <th class="px-4 py-3 text-left font-semibold text-slate-300 min-w-[220px]"><%= sort_header.call("Empresa / Responsável", "name") %></th>
-          <th class="px-4 py-3 text-left font-semibold text-slate-300"><%= sort_header.call("Plano", "plan") %></th>
-          <th class="px-4 py-3 text-left font-semibold text-slate-300">Status</th>
-          <th class="px-4 py-3 text-center font-semibold text-slate-300">Usuários</th>
-          <th class="px-4 py-3 text-center font-semibold text-slate-300">Projetos</th>
-          <th class="px-4 py-3 text-left font-semibold text-slate-300 min-w-[160px]"><%= sort_header.call("Último acesso", "last_access_at") %></th>
-          <th class="px-4 py-3 text-left font-semibold text-slate-300 min-w-[150px]"><%= sort_header.call("Saúde", "health_score") %></th>
-          <th class="px-4 py-3 text-left font-semibold text-slate-300"><%= sort_header.call("Próxima cobrança", "next_billing_date") %></th>
-          <th class="px-4 py-3 text-left font-semibold text-slate-300"><%= sort_header.call("Criado em", "created_at") %></th>
-          <th class="px-4 py-3 text-left font-semibold text-slate-300">Ações</th>
+    <table class="w-full min-w-[1280px] text-sm">
+      <thead class="sticky top-0 z-10 bg-slate-900">
+        <tr class="border-b border-slate-800">
+          <th class="w-[310px] px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"><%= sort_header.call("Empresa", "name") %></th>
+          <th class="w-[110px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"><%= sort_header.call("Plano", "plan") %></th>
+          <th class="w-[150px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Status</th>
+          <th class="w-[94px] px-3 py-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">Usuários</th>
+          <th class="w-[94px] px-3 py-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">Projetos</th>
+          <th class="w-[170px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"><%= sort_header.call("Último acesso", "last_access_at") %></th>
+          <th class="w-[210px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"><%= sort_header.call("Saúde", "health_score") %></th>
+          <th class="w-[140px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"><%= sort_header.call("Cobrança", "next_billing_date") %></th>
+          <th class="w-[120px] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"><%= sort_header.call("Criado", "created_at") %></th>
+          <th class="w-[140px] px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Ações</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody class="divide-y divide-slate-800/80">
         <% if @enterprises.any? %>
           <% @enterprises.each do |enterprise| %>
             <% presenter = @health_by_enterprise[enterprise.id] %>
             <% users_count = @users_count_by_enterprise[enterprise.id] || 0 %>
             <% projects_count = @projects_count_by_enterprise[enterprise.id] || 0 %>
             <% last_access = @last_access_by_enterprise[enterprise.id] %>
-            <tr class="table-row">
+            <tr class="bg-slate-900 transition hover:bg-slate-800/40">
 
               <!-- Empresa + Responsável + Contato -->
-              <td class="px-4 py-3">
-                <div>
-                  <p class="font-semibold text-slate-50 leading-tight"><%= enterprise.display_name %></p>
+              <td class="px-5 py-4 align-top">
+                <div class="min-w-0">
+                  <p class="truncate font-semibold leading-tight text-slate-50"><%= enterprise.display_name %></p>
                   <% responsible = enterprise.attribute_value(:responsible) || enterprise.responsible_name %>
                   <% if responsible.present? %>
-                    <p class="text-slate-400 text-xs mt-0.5">
+                    <p class="mt-1 truncate text-xs text-slate-400">
                       <span class="text-slate-500">Resp:</span> <%= responsible %>
                     </p>
                   <% end %>
                   <% email = enterprise.attribute_value(:email) || enterprise.responsible_email %>
                   <% if email.present? %>
-                    <p class="text-slate-500 text-xs"><%= email %></p>
+                    <p class="truncate text-xs text-slate-500"><%= email %></p>
                   <% end %>
-                  <% if presenter&.conversion_opportunity? %>
-                    <span class="inline-block mt-1 px-1.5 py-0.5 bg-violet-900/40 border border-violet-700 text-violet-300 text-xs rounded">Oportunidade</span>
-                  <% end %>
-                  <% if presenter&.onboarding_abandoned? %>
-                    <span class="inline-block mt-1 px-1.5 py-0.5 bg-amber-900/40 border border-amber-700 text-amber-300 text-xs rounded">Abandono</span>
-                  <% end %>
+                  <div class="mt-2 flex flex-wrap gap-1.5">
+                    <% if presenter&.conversion_opportunity? %>
+                      <span class="<%= quiet_pill %>">Oportunidade</span>
+                    <% end %>
+                    <% if presenter&.onboarding_abandoned? %>
+                      <span class="<%= warning_pill %>">Abandono</span>
+                    <% end %>
+                  </div>
                 </div>
               </td>
 
               <!-- Plano -->
-              <td class="px-4 py-3 text-slate-300"><%= enterprise.current_plan_name %></td>
+              <td class="px-4 py-4 align-top">
+                <span class="text-xs font-medium uppercase text-slate-300"><%= enterprise.current_plan_name %></span>
+              </td>
 
               <!-- Status conta + Financeiro (empilhados) -->
-              <td class="px-4 py-3">
-                <div class="flex flex-col gap-1">
+              <td class="px-4 py-4 align-top">
+                <div class="flex flex-col items-start gap-1.5">
                   <% if enterprise.effective_account_status.present? %>
-                    <span class="<%= enterprise.effective_account_status_badge %> badge text-xs"><%= enterprise.display_effective_account_status %></span>
+                    <span class="<%= status_pill.call(enterprise.effective_account_status) %>"><%= enterprise.display_effective_account_status %></span>
                   <% else %>
-                    <span class="badge badge-info text-xs">N/A</span>
+                    <span class="<%= quiet_pill %>">N/A</span>
                   <% end %>
                   <% if enterprise.financial_status.present? %>
-                    <span class="<%= case enterprise.financial_status
-                      when 'em_dia' then 'badge-success'
-                      when 'pendente' then 'badge-warning'
-                      when 'atrasado' then 'badge-danger'
-                      when 'isento' then 'badge-info'
-                      when 'cancelado' then 'badge-danger'
-                      else 'badge-info'
-                      end %> badge text-xs"><%= enterprise.display_financial_status %></span>
+                    <span class="<%= status_pill.call(enterprise.financial_status) %>"><%= enterprise.display_financial_status %></span>
                   <% end %>
                 </div>
               </td>
 
               <!-- Usuários -->
-              <td class="px-4 py-3 text-center text-slate-300"><%= users_count %></td>
+              <td class="px-3 py-4 text-center align-top">
+                <span class="font-medium text-slate-200"><%= users_count %></span>
+              </td>
 
               <!-- Projetos -->
-              <td class="px-4 py-3 text-center text-slate-300"><%= projects_count %></td>
+              <td class="px-3 py-4 text-center align-top">
+                <span class="font-medium text-slate-200"><%= projects_count %></span>
+              </td>
 
               <!-- Último acesso -->
-              <td class="px-4 py-3">
+              <td class="px-4 py-4 align-top">
                 <% if presenter %>
-                  <div class="flex flex-col gap-1">
-                    <span class="<%= presenter.activity_status_badge %> badge text-xs"><%= presenter.activity_status_label %></span>
+                  <div class="flex flex-col items-start gap-1">
+                    <span class="<%= status_pill.call(presenter.activity_status) %>"><%= presenter.activity_status_label %></span>
                     <% if last_access.present? %>
-                      <span class="text-slate-500 text-xs"><%= last_access.strftime("%d/%m/%y") %></span>
+                      <span class="text-slate-500 text-xs"><%= last_access.in_time_zone(local_time_zone).strftime("%d/%m/%y %H:%M") %></span>
                     <% end %>
                   </div>
                 <% end %>
               </td>
 
               <!-- Saúde -->
-              <td class="px-4 py-3">
+              <td class="px-4 py-4 align-top">
                 <% if presenter %>
-                  <div class="flex flex-col gap-1">
-                    <span class="<%= presenter.health_badge %> badge text-xs whitespace-nowrap">
+                  <div class="flex flex-col items-start gap-1">
+                    <span class="<%= status_pill.call(presenter.health_classification) %> whitespace-nowrap">
                       <%= presenter.health_score %>/100 — <%= presenter.health_classification_label %>
                     </span>
                     <% if presenter.partial_score? %>
-                      <span class="text-blue-400 text-xs">parcial</span>
+                      <span class="text-xs text-slate-500">parcial</span>
                     <% end %>
                   </div>
                 <% end %>
               </td>
 
               <!-- Próxima cobrança -->
-              <td class="px-4 py-3 text-slate-400 text-xs"><%= enterprise.next_billing_date&.strftime("%d/%m/%Y") || 'N/A' %></td>
+              <td class="px-4 py-4 align-top text-xs font-medium text-slate-400"><%= enterprise.next_billing_date&.strftime("%d/%m/%Y") || 'N/A' %></td>
 
               <!-- Criado em -->
-              <td class="px-4 py-3 text-slate-400 text-xs"><%= enterprise.attribute_value(:created_at)&.strftime("%d/%m/%Y") || 'N/A' %></td>
+              <td class="px-4 py-4 align-top text-xs text-slate-400"><%= enterprise.attribute_value(:created_at)&.in_time_zone(local_time_zone)&.strftime("%d/%m/%y %H:%M") || 'N/A' %></td>
 
               <!-- Ações -->
-              <td class="px-4 py-3">
-                <div class="flex flex-col gap-1">
-                  <%= link_to "Ver", admin_enterprise_path(enterprise), class: "px-3 py-1 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-xs transition text-center" %>
-                  <%= link_to "Cobrança", edit_billing_admin_enterprise_path(enterprise), class: "px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs transition text-center" %>
+              <td class="px-5 py-4 align-top">
+                <div class="flex flex-col gap-1.5">
+                  <%= link_to "Ver", admin_enterprise_path(enterprise), class: "rounded-md border border-slate-700 px-3 py-1.5 text-center text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800" %>
+                  <%= link_to "Cobrança", edit_billing_admin_enterprise_path(enterprise), class: "rounded-md border border-slate-700 px-3 py-1.5 text-center text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:bg-slate-800" %>
                 </div>
               </td>
             </tr>
