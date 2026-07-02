@@ -469,10 +469,11 @@ class Admin::EnterprisesController < Admin::BaseController
     return true if presenter.nil?
 
     la = @last_access_by_enterprise[enterprise.id]
+    local_today = Time.current.in_time_zone("America/Sao_Paulo").to_date
 
     case params[:activity_filter]
     when "today"
-      @last_access_available && la.present? && la.to_date == Date.current
+      @last_access_available && la.present? && la.in_time_zone("America/Sao_Paulo").to_date == local_today
     when "last_7_days"
       @last_access_available && la.present? && la >= 7.days.ago
     when "last_30_days"
